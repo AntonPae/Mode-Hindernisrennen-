@@ -630,32 +630,46 @@ export const SocialManager = {
     return { ok: true, sleeping: !sleeping, person, life };
   },
 
-  healRoommate() {
+  healRoommateAtClinic({ useMedicine = true, feeCoins = 5 } = {}) {
     const person = this.getRoommate();
     if (!person) return { ok: false, reason: 'no_roommate' };
     const life = this.getRoommateLife() || getDefaultRoommateLife();
-    if (!life.sick) {
-      return { ok: false, reason: 'healthy', person, life };
-    }
+    const wasSick = Boolean(life.sick);
     const homeState = HomeManager.getState();
     const meds = homeState.inventory.medicine || 0;
-    if (meds <= 0) {
-      return { ok: false, reason: 'no_medicine', person, life };
+    let paidCoins = 0;
+    let usedMed = false;
+
+    if (useMedicine && meds > 0) {
+      homeState.inventory.medicine = meds - 1;
+      HomeManager.saveState(homeState);
+      usedMed = true;
+    } else if (feeCoins > 0) {
+      const coins = ShopManager.getCoins();
+      if (coins >= feeCoins) {
+        ShopManager.setCoins(coins - feeCoins);
+        paidCoins = feeCoins;
+      } else if (coins > 0) {
+        paidCoins = coins;
+        ShopManager.setCoins(0);
+      }
     }
-    homeState.inventory.medicine = meds - 1;
-    HomeManager.saveState(homeState);
+
     life.sick = null;
-    life.energy = Math.min(100, (life.energy ?? 75) + 22);
+    life.energy = Math.min(100, (life.energy ?? 75) + (wasSick ? 26 : 12));
     life.thirst = Math.min(100, (life.thirst ?? 70) + 14);
     if (life.activity === 'sleeping') life.activity = 'idle';
 
     const latest = this.getState();
     latest.roommateLife = life;
     this.saveState(latest);
-    const bonusCoins = 1;
-    BankManager.depositEarned(bonusCoins, `🍵 Pflege-Dankeschön (${person.name})`);
+    window.dispatchEvent(new CustomEvent('runner:coins-updated'));
     window.dispatchEvent(new CustomEvent('runner:roommate-life-updated', { detail: { life } }));
-    return { ok: true, person, bonusCoins, remaining: homeState.inventory.medicine, life };
+    return { ok: true, person, wasSick, usedMed, paidCoins, remaining: homeState.inventory.medicine, life };
+  },
+
+  healRoommate() {
+    return this.healRoommateAtClinic({ useMedicine: true, feeCoins: 5 });
   },
 
   getAcquaintanceProgress(personId) {

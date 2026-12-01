@@ -604,7 +604,7 @@ export const HomeManager = {
     return Math.min(2, bonus);
   },
 
-  buyItem(category, itemId) {
+  buyItem(category, itemId, customPrice = null) {
     const list = HOME_CATALOG[category] || [];
     const item = list.find((i) => i.id === itemId);
     if (!item) return { ok: false, reason: 'not_found' };
@@ -614,7 +614,8 @@ export const HomeManager = {
     }
 
     const state = this.getState();
-    const price = this.getEffectivePrice(category, item);
+    const basePrice = this.getEffectivePrice(category, item);
+    const price = (typeof customPrice === 'number' && customPrice > 0) ? customPrice : basePrice;
 
     if (item.isConsumable) {
       const coins = ShopManager.getCoins();
@@ -811,50 +812,92 @@ export const HomeManager = {
     return { state, recovered };
   },
 
-  healPlayer() {
+  healPlayerAtClinic({ useMedicine = true, feeCoins = 5 } = {}) {
     const state = this.getState();
-    if (!state.health?.playerSick) {
-      return { ok: false, reason: 'healthy', state };
-    }
+    const wasSick = Boolean(state.health?.playerSick);
     const meds = state.inventory.medicine || 0;
-    if (meds <= 0) {
-      return { ok: false, reason: 'no_medicine', state };
+    let paidCoins = 0;
+    let usedMed = false;
+
+    if (useMedicine && meds > 0) {
+      state.inventory.medicine = meds - 1;
+      usedMed = true;
+    } else if (feeCoins > 0) {
+      const coins = ShopManager.getCoins();
+      if (coins >= feeCoins) {
+        ShopManager.setCoins(coins - feeCoins);
+        paidCoins = feeCoins;
+      } else if (coins > 0) {
+        // Soziale Praxis-Gebühr: nimmt höchstens so viel Bargeld wie da ist, man bleibt nie krank stecken!
+        paidCoins = coins;
+        ShopManager.setCoins(0);
+      }
     }
-    state.inventory.medicine = meds - 1;
+
+    if (!state.health) state.health = { playerSick: null, sickPets: {}, lastSickTime: 0, ticksSinceSickCheck: 0 };
     state.health.playerSick = null;
-    state.needs.energy = Math.min(100, (state.needs.energy ?? 80) + 22);
+    state.needs.energy = Math.min(100, (state.needs.energy ?? 80) + (wasSick ? 26 : 12));
     state.needs.hunger = Math.min(100, (state.needs.hunger ?? 70) + 10);
     this.saveState(state);
-    const bonusCoins = 1;
-    BankManager.depositEarned(bonusCoins, '🍵 Gesundheitspflege');
+    ShopManager.recordProgress(0, 1);
     EarnMoneyManager.recordEvent({ care: 1 });
-    return { ok: true, bonusCoins, remaining: state.inventory.medicine, state };
+    window.dispatchEvent(new CustomEvent('runner:coins-updated'));
+    return {
+      ok: true,
+      wasSick,
+      usedMed,
+      paidCoins,
+      remainingMed: state.inventory.medicine,
+      state
+    };
   },
 
-  healPet(petId = 'all') {
+  healPetAtVet(petId = 'all', { useMedicine = true, feeCoins = 5 } = {}) {
     const state = this.getState();
     const sickMap = state.health?.sickPets || {};
     const sickIds = petId === 'all' ? Object.keys(sickMap) : (sickMap[petId] ? [petId] : []);
-    if (sickIds.length === 0) {
-      return { ok: false, reason: 'healthy', state };
-    }
+    const targetId = sickIds[0] || (petId !== 'all' ? petId : (state.owned.pets?.[0] || state.owned.mounts?.[0] || null));
+    const wasSick = Boolean(targetId && sickMap[targetId]);
     const meds = state.inventory.petMedicine || 0;
-    if (meds <= 0) {
-      return { ok: false, reason: 'no_pet_medicine', state };
+    let paidCoins = 0;
+    let usedMed = false;
+
+    if (useMedicine && meds > 0) {
+      state.inventory.petMedicine = meds - 1;
+      usedMed = true;
+    } else if (feeCoins > 0) {
+      const coins = ShopManager.getCoins();
+      if (coins >= feeCoins) {
+        ShopManager.setCoins(coins - feeCoins);
+        paidCoins = feeCoins;
+      } else if (coins > 0) {
+        paidCoins = coins;
+        ShopManager.setCoins(0);
+      }
     }
-    const targetId = sickIds[0];
-    state.inventory.petMedicine = meds - 1;
-    delete state.health.sickPets[targetId];
-    state.needs.petCare = Math.min(100, (state.needs.petCare ?? 80) + 24);
-    state.needs.petEnergy = Math.min(100, (state.needs.petEnergy ?? 80) + 18);
+
+    if (targetId && state.health?.sickPets?.[targetId]) {
+      delete state.health.sickPets[targetId];
+    } else if (petId === 'all' && state.health) {
+      state.health.sickPets = {};
+    }
+    state.needs.petCare = Math.min(100, (state.needs.petCare ?? 80) + (wasSick ? 28 : 14));
+    state.needs.petEnergy = Math.min(100, (state.needs.petEnergy ?? 80) + (wasSick ? 24 : 12));
     this.saveState(state);
-    const bonusCoins = 1;
-    BankManager.depositEarned(bonusCoins, '💊 Tierpflege');
     ShopManager.recordProgress(0, 1);
     EarnMoneyManager.recordEvent({ care: 1 });
+    window.dispatchEvent(new CustomEvent('runner:coins-updated'));
     window.dispatchEvent(new CustomEvent('runner:pets-updated', { detail: { companionPets: state.companionPets } }));
-    const item = HOME_CATALOG.pets.find((p) => p.id === targetId);
-    return { ok: true, petId: targetId, item, bonusCoins, remaining: state.inventory.petMedicine, state };
+    const item = HOME_CATALOG.pets.find((p) => p.id === targetId) || HOME_CATALOG.mounts.find((m) => m.id === targetId);
+    return { ok: true, petId: targetId, item, wasSick, usedMed, paidCoins, remainingMed: state.inventory.petMedicine, state };
+  },
+
+  healPlayer() {
+    return this.healPlayerAtClinic({ useMedicine: true, feeCoins: 5 });
+  },
+
+  healPet(petId = 'all') {
+    return this.healPetAtVet(petId, { useMedicine: true, feeCoins: 5 });
   },
 
   eatFridgeSnack() {

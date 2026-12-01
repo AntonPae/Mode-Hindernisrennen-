@@ -12,6 +12,7 @@ import {
 } from '../social/socialData.js';
 import { drawCanvasSpeechBubble } from '../social/canvasSpeech.js';
 import { mountTalkPanel } from '../social/talkPanel.js';
+import { FestivalManager } from './festivalData.js';
 
 const STORE_CONFIG = {
   supermarket: {
@@ -498,6 +499,7 @@ export function setupStoreScreen(stateManager) {
   const levelValEl = document.getElementById('storeLevelVal');
   const basketCountEl = document.getElementById('storeBasketCountVal');
   const toastEl = document.getElementById('storeToast');
+  const festivalBannerEl = document.getElementById('storeFestivalBanner');
   const statusEl = document.getElementById('storeStatusText');
 
   const basketSlotsEl = document.getElementById('storeBasketSlots');
@@ -732,6 +734,51 @@ export function setupStoreScreen(stateManager) {
     if (basketCountEl) basketCountEl.textContent = String(basket.length);
   }
 
+  function renderFestivalBanner() {
+    if (!festivalBannerEl) return;
+    const shopFest = FestivalManager.getShopFestival(activeShopId);
+    const townFest = FestivalManager.getTownFestival();
+    const fest = shopFest || townFest;
+    if (!fest) {
+      festivalBannerEl.classList.add('hidden');
+      festivalBannerEl.innerHTML = '';
+      return;
+    }
+    festivalBannerEl.classList.remove('hidden');
+    festivalBannerEl.style.borderColor = fest.accent || '#ec4899';
+    if (shopFest) {
+      const pct = Math.round((shopFest.discount || 0.2) * 100);
+      festivalBannerEl.innerHTML = `
+        <div class="fest-banner-info">
+          <strong>${shopFest.icon} ${shopFest.title}</strong>
+          <span>${shopFest.subtitle} (-${pct}% an der Kasse!)</span>
+        </div>
+        ${shopFest.claimedGift
+          ? '<span class="home-inline-tag fest">🎁 Fest-Geschenk abgeholt ✓</span>'
+          : '<button type="button" class="btn btn-small btn-primary store-fest-gift-btn">🎁 Fest-Geschenk abholen</button>'}
+      `;
+      const giftBtn = festivalBannerEl.querySelector('.store-fest-gift-btn');
+      if (giftBtn) {
+        giftBtn.addEventListener('click', () => {
+          const res = FestivalManager.claimFestivalGift();
+          if (res.ok) {
+            spawnFX('#fbbf24', player.x, player.y - 44, 16);
+            updateHeaderStats();
+            renderFestivalBanner();
+            showToast(res.festival.giftText, 'success');
+          }
+        });
+      }
+    } else {
+      festivalBannerEl.innerHTML = `
+        <div class="fest-banner-info">
+          <strong>${townFest.icon} Draußen in Traumstadt: ${townFest.title}</strong>
+          <span>${townFest.subtitle}</span>
+        </div>
+      `;
+    }
+  }
+
   function renderBasketBar() {
     if (!basketSlotsEl) return;
     basketSlotsEl.innerHTML = '';
@@ -809,7 +856,7 @@ export function setupStoreScreen(stateManager) {
 
     purchasedSnapshot.forEach((entry) => {
       if (entry.kind === 'shop') {
-        const res = ShopManager.buyItem(entry.category, entry.item.id);
+        const res = ShopManager.buyItem(entry.category, entry.item.id, entry.price);
         if (res.ok) {
           boughtNames.push(`${entry.item.icon || ''} ${entry.item.name}`);
           if (entry.category !== 'background') {
@@ -828,7 +875,7 @@ export function setupStoreScreen(stateManager) {
           remainingBasket.push(entry);
         }
       } else {
-        const res = HomeManager.buyItem(entry.category, entry.item.id);
+        const res = HomeManager.buyItem(entry.category, entry.item.id, entry.price);
         if (res.ok) {
           boughtNames.push(`${entry.item.icon || ''} ${entry.item.name}`);
           if (entry.item.key === 'food' || entry.item.key === 'fridgeSnacks' || entry.item.key === 'drinks') hasFridgeGoods = true;
@@ -1091,7 +1138,10 @@ export function setupStoreScreen(stateManager) {
         const unlocked = ShopManager.isUnlocked(source.category, item.id);
         const levelOk = ShopManager.isLevelUnlocked(item);
         const selected = source.category !== 'background' && currentId === item.id;
-        const price = ShopManager.getEffectivePrice(source.category, item);
+        const basePrice = ShopManager.getEffectivePrice(source.category, item);
+        const shopFest = FestivalManager.getShopFestival(activeShopId);
+        const price = shopFest ? FestivalManager.applyShopDiscount(activeShopId, basePrice) : basePrice;
+        const isFestDiscount = !unlocked && levelOk && Boolean(shopFest) && price < basePrice;
         const isDeal = !unlocked && levelOk && ShopManager.isDailyDeal(source.category, item.id);
         const inBasket = isInBasket('shop', source.category, item.id, false);
         const canAfford = levelOk && coins >= price;
@@ -1100,11 +1150,13 @@ export function setupStoreScreen(stateManager) {
         const card = document.createElement('div');
         card.className = `store-shelf-item${cardClickable ? ' clickable-card' : ''}${unlocked ? ' owned' : ''}${inBasket ? ' in-basket' : ''}${!levelOk ? ' level-locked' : ''}`;
 
-        const badgeHtml = !unlocked && isDeal
-          ? '<span class="home-inline-tag deal">🔥 -30%</span>'
-          : !unlocked && item.isNew
-            ? '<span class="home-inline-tag new">✨ NEU</span>'
-            : '';
+        const badgeHtml = isFestDiscount
+          ? `<span class="home-inline-tag fest">🎉 Fest -${Math.round((shopFest.discount || 0.2) * 100)}%</span>`
+          : !unlocked && isDeal
+            ? '<span class="home-inline-tag deal">🔥 -30%</span>'
+            : !unlocked && item.isNew
+              ? '<span class="home-inline-tag new">✨ NEU</span>'
+              : '';
 
         const mainBtnLabel = unlocked
           ? (source.category === 'background'
@@ -1214,7 +1266,10 @@ export function setupStoreScreen(stateManager) {
     list.forEach((item) => {
       const owned = !item.isConsumable && HomeManager.hasItem(source.category, item.id);
       const levelOk = HomeManager.isLevelUnlocked(item);
-      const price = HomeManager.getEffectivePrice(source.category, item);
+      const basePrice = HomeManager.getEffectivePrice(source.category, item);
+      const shopFest = FestivalManager.getShopFestival(activeShopId);
+      const price = shopFest ? FestivalManager.applyShopDiscount(activeShopId, basePrice) : basePrice;
+      const isFestDiscount = !owned && levelOk && Boolean(shopFest) && price < basePrice;
       const isDeal = !owned && !item.isConsumable && HomeManager.isDailyDeal(source.category, item.id);
       const isDelivery = item.rotatingBatch !== undefined;
       const inBasket = isInBasket('home', source.category, item.id, Boolean(item.isConsumable));
@@ -1231,13 +1286,15 @@ export function setupStoreScreen(stateManager) {
       const card = document.createElement('div');
       card.className = `store-shelf-item${cardClickable ? ' clickable-card' : ''}${owned ? ' owned' : ''}${inBasket ? ' in-basket' : ''}${!levelOk ? ' level-locked' : ''}`;
 
-      const badgeHtml = !owned && isDeal
-        ? '<span class="home-inline-tag deal">🔥 -30%</span>'
-        : !owned && isDelivery
-          ? '<span class="home-inline-tag delivery">🚚 Neu eingetroffen</span>'
-          : !owned && item.isNew
-            ? '<span class="home-inline-tag new">✨ NEU</span>'
-            : '';
+      const badgeHtml = isFestDiscount
+        ? `<span class="home-inline-tag fest">🎉 Fest -${Math.round((shopFest.discount || 0.2) * 100)}%</span>`
+        : !owned && isDeal
+          ? '<span class="home-inline-tag deal">🔥 -30%</span>'
+          : !owned && isDelivery
+            ? '<span class="home-inline-tag delivery">🚚 Neu eingetroffen</span>'
+            : !owned && item.isNew
+              ? '<span class="home-inline-tag new">✨ NEU</span>'
+              : '';
 
       const savingsBadge = !owned && levelOk && !canAfford && price >= 180
         ? ` <span class="home-inline-tag savings">💰 Sparziel (noch ${missingCoins} 🪙)</span>`
@@ -1857,6 +1914,35 @@ export function setupStoreScreen(stateManager) {
     ctx.textBaseline = 'middle';
     ctx.fillText('🚪 Ausgang', 53, 85);
     ctx.restore();
+
+    // Festive Overhead Pennant Bunting & Sparkles during Store Festival!
+    const shopFest = FestivalManager.getShopFestival(activeShopId);
+    if (shopFest) {
+      ctx.save();
+      const colors = ['#ec4899', '#f59e0b', '#10b981', '#0ea5e9', '#a855f7'];
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 14);
+      ctx.quadraticCurveTo(w * 0.5, 42, w, 14);
+      ctx.stroke();
+      for (let i = 0; i < 16; i++) {
+        const px = 26 + i * 52;
+        const py = 16 + Math.sin((px / w) * Math.PI) * 18;
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.beginPath();
+        ctx.moveTo(px - 8, py);
+        ctx.lineTo(px + 8, py);
+        ctx.lineTo(px, py + 15);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.font = '800 11px "Plus Jakarta Sans", sans-serif';
+      ctx.fillStyle = shopFest.accent || '#db2777';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${shopFest.icon} FEST-TAG IM LADEN!`, w * 0.5, 48);
+      ctx.restore();
+    }
   }
 
   function drawSupermarketShelf(aisle, idx) {
@@ -2543,6 +2629,7 @@ export function setupStoreScreen(stateManager) {
 
   function enterStore({ shopId = 'supermarket', aisle = null } = {}) {
     StoreRotationManager.checkAutoRotate();
+    FestivalManager.tick();
     activeShopId = STORE_CONFIG[shopId] ? shopId : 'supermarket';
     const store = getStore();
     activeAisleId = aisle && store.aisles.some((a) => a.id === aisle)
@@ -2559,7 +2646,10 @@ export function setupStoreScreen(stateManager) {
     visitSampleClaimed = false;
     scannerBeamTimer = 0;
     receiptPopTimer = 0;
-    cashierBubble = `Willkommen im ${store.title.replace(/^[^\s]+\s/, '')}!`;
+    const activeShopFest = FestivalManager.getShopFestival(activeShopId);
+    cashierBubble = activeShopFest
+      ? `${activeShopFest.icon} Heute ist Festtag bei uns!`
+      : `Willkommen im ${store.title.replace(/^[^\s]+\s/, '')}!`;
     cashierBubbleTimer = 110;
     luckyCoupon = null;
 
@@ -2576,9 +2666,14 @@ export function setupStoreScreen(stateManager) {
 
     if (titleEl) titleEl.textContent = store.title;
     if (subtitleEl) subtitleEl.textContent = store.subtitle;
-    if (statusEl) statusEl.textContent = `Willkommen! Klicke rechts auf Produkte für deinen Korb & bezahl an der Kasse!`;
+    if (statusEl) {
+      statusEl.textContent = activeShopFest
+        ? `${activeShopFest.icon} ${activeShopFest.title} — hol dir oben das Fest-Geschenk ab!`
+        : `Willkommen! Klicke rechts auf Produkte für deinen Korb & bezahl an der Kasse!`;
+    }
     if (toastEl) toastEl.classList.add('hidden');
 
+    renderFestivalBanner();
     updateHeaderStats();
     renderBasketBar();
     renderAisleTabs();
@@ -2617,6 +2712,13 @@ export function setupStoreScreen(stateManager) {
 
   window.addEventListener('runner:store-rotated', () => {
     if (stateManager.getState() === 'STORE') {
+      renderShelfInspector();
+    }
+  });
+
+  window.addEventListener('runner:festival-updated', () => {
+    if (stateManager.getState() === 'STORE') {
+      renderFestivalBanner();
       renderShelfInspector();
     }
   });

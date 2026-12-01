@@ -173,6 +173,7 @@
           <button type="button" id="openEarnTownBtn" class="btn btn-earn">💰 Geld verdienen</button>
           <button type="button" id="townMailboxBtn" class="btn btn-mailbox">📬 Briefkasten</button>
         </div>
+        <div id="townFestivalBanner" class="festival-banner hidden"></div>
       </header>
 
       <div class="icecream-layout">
@@ -220,6 +221,7 @@
           <span class="level-pill">🏆 Level <strong id="storeLevelVal">1</strong></span>
           <span class="supply-pill">🛒 Einkaufskorb: <strong id="storeBasketCountVal">0</strong></span>
         </div>
+        <div id="storeFestivalBanner" class="festival-banner hidden"></div>
         <div id="storeToast" class="shop-toast hidden"></div>
       </header>
 
@@ -714,6 +716,107 @@
             <span>Tippe direkt auf die großen Buttons oder ins Spielbild!</span>
           </div>
           <div id="eventActionBar" class="ice-flavor-bar"></div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- State: Arztpraxis & Tierarztpraxis Overlay -->
+    <div id="clinic-screen" class="screen-overlay hidden">
+      <header class="app-header ice-compact-header">
+        <h1 id="clinicTitleEl">🏥 Arztpraxis „Dr. Sonnenschein“</h1>
+        <p id="clinicSubtitleEl">Melde dich an der Rezeption an &amp; geh zur Untersuchungsliege – kein Knopfdruck-Zauber!</p>
+        <div class="coin-wallet-bar">
+          <span class="coin-pill">🪙 Bargeld: <strong id="clinicCoinsVal">0</strong></span>
+          <span class="bank-pill">🏦 Bank: <strong data-bank-val>0</strong></span>
+          <span class="level-pill">🏆 Level <strong id="clinicLevelVal">1</strong></span>
+        </div>
+        <div id="clinicToast" class="shop-toast hidden"></div>
+      </header>
+
+      <div class="icecream-layout">
+        <div class="ice-stage-column">
+          <div class="home-canvas-card ice-stage-card">
+            <div class="home-task-banner">
+              <span id="clinicStatusText">Willkommen! Lauf erst nach rechts zur 📋 Anmeldung und dann zum Behandlungsplatz.</span>
+            </div>
+            <canvas id="clinicCanvas" width="860" height="470"></canvas>
+            <div class="home-walk-pad">
+              <button type="button" id="clinicWalkLeftBtn" class="walk-pad-btn" aria-label="Nach links gehen">◀ Links</button>
+              <button type="button" id="clinicWalkUpBtn" class="walk-pad-btn" aria-label="Nach hinten gehen">▲ Hoch</button>
+              <button type="button" id="clinicActionBtn" class="walk-pad-btn walk-pad-action" aria-label="In der Praxis handeln">🩺 Untersuchen</button>
+              <button type="button" id="clinicWalkDownBtn" class="walk-pad-btn" aria-label="Nach vorne gehen">▼ Runter</button>
+              <button type="button" id="clinicWalkRightBtn" class="walk-pad-btn" aria-label="Nach rechts gehen">Rechts ▶</button>
+            </div>
+          </div>
+
+          <div class="home-nav-row ice-nav-row">
+            <button type="button" id="clinicBackTownBtn" class="btn btn-town">🚪 Raus in die Traumstadt</button>
+            <button type="button" id="clinicToHomeBtn" class="btn btn-home">🏡 Mein Haus &amp; Garten</button>
+          </div>
+        </div>
+
+        <aside class="ice-menu-column clinic-side-column">
+          <div class="ice-station-tabs">
+            <button type="button" id="clinicModeHumanBtn" class="home-tab-btn active">🏥 Menschen-Arzt</button>
+            <button type="button" id="clinicModeVetBtn" class="home-tab-btn">🩺 Tierarzt</button>
+          </div>
+          <div class="ice-menu-header">
+            <h2>🩺 Patient auswählen</h2>
+            <span>Wen soll der Arzt oder Tierarzt heute untersuchen?</span>
+          </div>
+          <div id="clinicPatientList" class="clinic-patient-list"></div>
+          <div id="clinicStepsBox" class="clinic-steps-box"></div>
+          <div id="clinicTalkMount"></div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- State: Mein Flohmarktstand Overlay -->
+    <div id="fleamarket-screen" class="screen-overlay hidden">
+      <header class="app-header ice-compact-header">
+        <h1>🧺 Mein eigener Flohmarktstand</h1>
+        <p>Lege Schätze auf deinen Flohmarkttisch, mach Preise &amp; verhandle mit Käufern aus der Stadt!</p>
+        <div class="coin-wallet-bar">
+          <span class="coin-pill">🪙 Bargeld: <strong id="fleamarketCoinsVal">0</strong></span>
+          <span class="bank-pill">🏦 Bank: <strong data-bank-val>0</strong></span>
+          <span class="supply-pill">🛍️ Verkauft: <strong id="fleamarketSoldVal">0</strong></span>
+        </div>
+        <div id="fleamarketToast" class="shop-toast hidden"></div>
+      </header>
+
+      <div class="icecream-layout">
+        <div class="ice-stage-column">
+          <div class="home-canvas-card ice-stage-card">
+            <div class="home-task-banner">
+              <span id="fleamarketStatusText">Leg rechts Sachen auf den Tisch &amp; öffne deinen Stand für neugierige Kunden!</span>
+            </div>
+            <canvas id="fleamarketCanvas" width="860" height="470"></canvas>
+            <div class="home-nav-row" style="margin-top:0.55rem;">
+              <button type="button" id="fleamarketToggleOpenBtn" class="btn btn-primary">🟢 Stand öffnen</button>
+              <button type="button" id="fleamarketRefillBtn" class="btn btn-earn">📦 Dachboden-Schatz finden</button>
+            </div>
+          </div>
+
+          <div class="home-nav-row ice-nav-row">
+            <button type="button" id="fleamarketBackTownBtn" class="btn btn-town">🏙️ Zurück in die Traumstadt</button>
+            <button type="button" id="fleamarketToHomeBtn" class="btn btn-home">🏡 Mein Haus &amp; Garten</button>
+          </div>
+        </div>
+
+        <aside class="ice-menu-column fleamarket-side-column">
+          <div id="fleamarketBuyerOffer" class="fm-buyer-offer"></div>
+          <div class="ice-menu-header">
+            <h2>🧺 Auf deinem Verkaufstisch (max. 6)</h2>
+            <span>Passe deinen Wunschpreis mit − / + an oder nimm Sachen wieder herunter.</span>
+          </div>
+          <div id="fleamarketTableSlots" class="fm-table-slots"></div>
+          <div class="ice-menu-header">
+            <h2>🎒 Deine Sachen zum Verkaufen</h2>
+            <span>Tippe auf einen Artikel, um ihn auf deinen Flohmarktstand zu legen!</span>
+          </div>
+          <div id="fleamarketInvTabs" class="ice-station-tabs"></div>
+          <div id="fleamarketInvList" class="store-shelf-items"></div>
+          <div id="fleamarketTalkMount"></div>
         </aside>
       </div>
     </div>

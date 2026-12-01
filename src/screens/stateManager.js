@@ -8,6 +8,8 @@ export const State = {
   ICECREAM: 'ICECREAM',
   PETSITTING: 'PETSITTING',
   EVENT: 'EVENT',
+  CLINIC: 'CLINIC',
+  FLEAMARKET: 'FLEAMARKET',
   GAME: 'GAME'
 };
 
@@ -25,6 +27,8 @@ export class StateManager {
     this.iceCreamScreen = document.getElementById('icecream-screen');
     this.petSittingScreen = document.getElementById('pet-sitting-screen');
     this.eventScreen = document.getElementById('event-screen');
+    this.clinicScreen = document.getElementById('clinic-screen');
+    this.fleamarketScreen = document.getElementById('fleamarket-screen');
     this.gameScreen = document.getElementById('game-screen');
   }
 
@@ -56,6 +60,8 @@ export class StateManager {
     if (this.iceCreamScreen) this.iceCreamScreen.classList.add('hidden');
     if (this.petSittingScreen) this.petSittingScreen.classList.add('hidden');
     if (this.eventScreen) this.eventScreen.classList.add('hidden');
+    if (this.clinicScreen) this.clinicScreen.classList.add('hidden');
+    if (this.fleamarketScreen) this.fleamarketScreen.classList.add('hidden');
     if (this.gameScreen) this.gameScreen.classList.add('hidden');
 
     if (this.editorScreen) this.editorScreen.classList.remove('active');
@@ -67,6 +73,8 @@ export class StateManager {
     if (this.iceCreamScreen) this.iceCreamScreen.classList.remove('active');
     if (this.petSittingScreen) this.petSittingScreen.classList.remove('active');
     if (this.eventScreen) this.eventScreen.classList.remove('active');
+    if (this.clinicScreen) this.clinicScreen.classList.remove('active');
+    if (this.fleamarketScreen) this.fleamarketScreen.classList.remove('active');
     if (this.gameScreen) this.gameScreen.classList.remove('active');
 
     switch (this.currentState) {
@@ -122,6 +130,18 @@ export class StateManager {
         if (this.eventScreen) {
           this.eventScreen.classList.remove('hidden');
           this.eventScreen.classList.add('active');
+        }
+        break;
+      case State.CLINIC:
+        if (this.clinicScreen) {
+          this.clinicScreen.classList.remove('hidden');
+          this.clinicScreen.classList.add('active');
+        }
+        break;
+      case State.FLEAMARKET:
+        if (this.fleamarketScreen) {
+          this.fleamarketScreen.classList.remove('hidden');
+          this.fleamarketScreen.classList.add('active');
         }
         break;
       case State.GAME:

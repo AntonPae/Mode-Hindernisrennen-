@@ -568,8 +568,8 @@ export function setupHomeScreen(stateManager) {
         if (rmHealBtn) {
           rmHealBtn.classList.toggle('btn-health-alert', Boolean(rmLife.sick));
           rmHealBtn.textContent = rmLife.sick
-            ? `🍵 Pflegen (${state.inventory.medicine || 0})`
-            : '🩺 Fit';
+            ? '🏥 Mit zum Arzt!'
+            : '🏥 Zum Arzt-Check';
         }
       } else {
         homeRoommateCard.classList.add('hidden');
@@ -579,11 +579,11 @@ export function setupHomeScreen(stateManager) {
     if (healBtn) {
       healBtn.classList.toggle('btn-health-alert', Boolean(playerSick) || sickPetIds.length > 0);
       if (playerSick) {
-        healBtn.textContent = `🍵 Tee nehmen (${state.inventory.medicine || 0})`;
+        healBtn.textContent = '🏥 Jetzt zum Arzt!';
       } else if (sickPetIds.length > 0) {
-        healBtn.textContent = `💊 Tier pflegen (${state.inventory.petMedicine || 0})`;
+        healBtn.textContent = '🩺 Jetzt zum Tierarzt!';
       } else {
-        healBtn.textContent = '🩺 Gesundheit checken';
+        healBtn.textContent = '🏥 Arzt & 🩺 Tierarzt';
       }
     }
 
@@ -904,43 +904,30 @@ export function setupHomeScreen(stateManager) {
 
   function handleHealAction() {
     const state = HomeManager.getState();
-    if (state.health?.playerSick) {
-      const res = HomeManager.healPlayer();
-      if (res.ok) {
-        player.pose = 'pet';
-        player.poseTimer = 26;
-        player.speechText = '🍵 Schmeckt gut & hilft!';
-        player.speechTimer = 115;
-        spawnFX('heart', player.x, 220, 8);
-        updateUI();
-        notifyMoneyOrMissionChange();
-        showToast(`🍵 Tee & Medizin genommen – du bist wieder kerngesund! (+${res.bonusCoins} 🪙)`, 'success');
-      } else {
-        showToast('🍵 Keine Medizin mehr! Schlaf dich im Bett gesund oder kauf Tee im 🛒 Supermarkt!', 'warn');
-      }
-      return;
-    }
-
     const sickPets = Object.keys(state.health?.sickPets || {});
-    if (sickPets.length > 0) {
-      const res = HomeManager.healPet(sickPets[0]);
-      if (res.ok) {
-        const meta = getPetMeta(res.petId);
-        player.pose = 'pet';
-        player.poseTimer = 24;
-        petFollowers.setSpeech(res.petId, '❤️ Danke!', 120);
-        roamingPetFx.set(res.petId, { speechText: '❤️ Wieder fit!', speechTimer: 120, trickTimer: 0, tapBounce: 26 });
-        spawnFX('heart', player.x, 260, 8);
-        updateUI();
-        notifyMoneyOrMissionChange();
-        showToast(`💊 ${meta.name} wurde gesund gepflegt & hüpft wieder fröhlich! (+${res.bonusCoins} 🪙)`, 'success');
-      } else {
-        showToast('💊 Keine Tier-Medizin mehr! Hol neue in der 🐾 Tierhandlung oder schlaf gemeinsam eine Runde!', 'warn');
-      }
+    const rmLife = SocialManager.getRoommateLife();
+
+    if (state.health?.playerSick) {
+      showToast('🏥 Du gehst zur Arztpraxis Dr. Sonnenschein!', 'info');
+      stateManager.setState('CLINIC', { clinicType: 'human', patient: 'player', from: 'HOME' });
       return;
     }
 
-    showToast('❤️ Du und alle deine Tiere sind fit und kerngesund!', 'info');
+    if (rmLife?.sick) {
+      showToast('🏥 Ihr geht zusammen zur Arztpraxis!', 'info');
+      stateManager.setState('CLINIC', { clinicType: 'human', patient: 'roommate', from: 'HOME' });
+      return;
+    }
+
+    if (sickPets.length > 0) {
+      const meta = getPetMeta(sickPets[0]);
+      showToast(`🩺 Ihr fahrt mit ${meta.name} in die Tierarztpraxis!`, 'info');
+      stateManager.setState('CLINIC', { clinicType: 'vet', petId: sickPets[0], from: 'HOME' });
+      return;
+    }
+
+    // Auch wenn alle fit sind: in die Praxis gehen für Check-Up!
+    stateManager.setState('CLINIC', { clinicType: 'human', patient: 'player', from: 'HOME' });
   }
 
   function handleDrinkAction() {
@@ -1052,23 +1039,12 @@ export function setupHomeScreen(stateManager) {
 
   if (rmHealBtn) {
     rmHealBtn.addEventListener('click', () => {
-      const res = SocialManager.healRoommate();
-      if (!res.ok) {
-        if (res.reason === 'healthy') {
-          showToast(`❤️ ${res.person.name} ist fit und gesund!`, 'info');
-        } else if (res.reason === 'no_medicine') {
-          showToast('🍵 Keine Medizin mehr! Hol Tee/Medizin im 🛒 Supermarkt oder lass sie im Zimmer schlafen.', 'warn');
-        }
-        return;
+      const rm = SocialManager.getRoommate();
+      const rmLife = SocialManager.getRoommateLife();
+      if (rmLife?.sick) {
+        showToast(`🏥 Ihr geht gemeinsam mit ${rm?.name || 'deinem WG-Buddy'} in die Arztpraxis!`, 'info');
       }
-      roommateAgent.pose = 'pet';
-      roommateAgent.poseTimer = 30;
-      roommateAgent.speechText = '🍵 Danke! Mir geht’s sofort viel besser!';
-      roommateAgent.speechTimer = 145;
-      spawnFX('heart', roommateAgent.x, 220, 8);
-      updateUI();
-      notifyMoneyOrMissionChange();
-      showToast(`🍵 ${res.person.name} wurde gesund gepflegt! (+${res.bonusCoins} 🪙)`, 'success');
+      stateManager.setState('CLINIC', { clinicType: 'human', patient: 'roommate', from: 'HOME' });
     });
   }
 
@@ -1326,19 +1302,10 @@ export function setupHomeScreen(stateManager) {
         if (Math.hypot(cx - ph.x, cy - ph.y) <= ph.r) {
           const curHealth = HomeManager.getState().health;
           if (!ph.isSitting && curHealth?.sickPets?.[ph.petId]) {
-            const healRes = HomeManager.healPet(ph.petId);
             const meta = getPetMeta(ph.petId);
-            if (healRes.ok) {
-              player.pose = 'pet';
-              player.poseTimer = 24;
-              petFollowers.setSpeech(ph.petId, '❤️ Danke!', 120);
-              roamingPetFx.set(ph.petId, { speechText: '❤️ Wieder fit!', speechTimer: 120, trickTimer: 0, tapBounce: 26 });
-              spawnFX('heart', ph.x, ph.y - 12, 8);
-              updateUI();
-              notifyMoneyOrMissionChange();
-              showToast(`💊 ${meta.name} gepflegt & geheilt! (+${healRes.bonusCoins} 🪙)`, 'success');
-              return;
-            }
+            showToast(`🤒 ${meta.name} braucht eine Untersuchung! Auf geht's in die 🩺 Tierarztpraxis!`, 'info');
+            stateManager.setState('CLINIC', { clinicType: 'vet', petId: ph.petId, from: 'HOME' });
+            return;
           }
           if (ph.isSitting) {
             const meta = getPetMeta(ph.petRef || ph.petId);

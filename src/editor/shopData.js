@@ -280,7 +280,7 @@ export const ShopManager = {
     return item.price;
   },
 
-  buyItem(category, itemId) {
+  buyItem(category, itemId, customPrice = null) {
     const item = this.getItem(category, itemId);
     if (!item) return { ok: false, reason: 'not_found' };
     if (this.isUnlocked(category, itemId)) return { ok: true, alreadyUnlocked: true };
@@ -289,7 +289,8 @@ export const ShopManager = {
       return { ok: false, reason: 'level_locked', requiredLevel: item.unlockLevel, item };
     }
 
-    const price = this.getEffectivePrice(category, item);
+    const basePrice = this.getEffectivePrice(category, item);
+    const price = (typeof customPrice === 'number' && customPrice > 0) ? customPrice : basePrice;
     const coins = this.getCoins();
     if (coins < price) {
       return { ok: false, reason: 'insufficient_funds', missing: price - coins, item, price };

@@ -13,8 +13,10 @@ import {
 import { drawCanvasSpeechBubble } from '../social/canvasSpeech.js';
 import { mountTalkPanel } from '../social/talkPanel.js';
 import { drawPlayerWithTransport, getTransportMeta } from './transportRenderer.js';
+import { FestivalManager } from './festivalData.js';
+import { FleamarketManager } from './fleamarketData.js';
 
-const WORLD_WIDTH = 4060;
+const WORLD_WIDTH = 4700;
 const GARDEN_LEFT_X = 280;
 const GARDEN_RIGHT_X = 560;
 const LEFT_GATE_X = 280;
@@ -27,7 +29,7 @@ const LOWER_WALK_MIN_Y = 400;
 const LOWER_WALK_MAX_Y = 434;
 const GARDEN_PATH_MIN_Y = 286;
 const GARDEN_PATH_MAX_Y = 376;
-const CROSSWALK_XS = [1350, 1665, 1980, 2295, 2610, 2925, 3240, 3555];
+const CROSSWALK_XS = [1350, 1665, 1980, 2295, 2452, 2610, 2925, 3240, 3555, 3870, 4185];
 const CROSSWALK_HALF_W = 26;
 const RESIDENTIAL_NEIGHBORS = [
   {
@@ -192,9 +194,41 @@ export const TOWN_PLACES = [
     desc: 'Eis, Waffeln, warmes Essen & Getränke servieren'
   },
   {
+    id: 'fleamarket',
+    label: '🧺 Flohmarktstand',
+    x: 2452,
+    y: 408,
+    targetState: 'FLEAMARKET',
+    badge: 'Stand aufbauen',
+    color: '#f59e0b',
+    desc: 'Stell deinen eigenen Flohmarktstand auf & verkauf Sachen an Besucher!'
+  },
+  {
+    id: 'vet',
+    label: '🩺 Tierarztpraxis',
+    x: 3870,
+    y: 266,
+    targetState: 'CLINIC',
+    clinicType: 'vet',
+    badge: 'Tiere heilen',
+    color: '#10b981',
+    desc: 'Dr. Pfote untersucht deine Haustiere & Reittiere liebevoll!'
+  },
+  {
+    id: 'doctor',
+    label: '🏥 Arztpraxis',
+    x: 4185,
+    y: 266,
+    targetState: 'CLINIC',
+    clinicType: 'human',
+    badge: 'Arzt-Besuch',
+    color: '#0284c7',
+    desc: 'Dr. Sonnenschein untersucht dich & deine/n Mitbewohner/in!'
+  },
+  {
     id: 'stadium',
     label: '🏃 Renn-Stadion',
-    x: 3870,
+    x: 4500,
     y: 266,
     targetState: 'BACKGROUND_SELECT',
     badge: 'Rennen starten',
@@ -212,6 +246,7 @@ export function setupTownScreen(stateManager) {
   const statusEl = document.getElementById('townStatusText');
   const districtBarEl = document.getElementById('townDistrictBar');
   const transportBarEl = document.getElementById('townTransportBar');
+  const festivalBannerEl = document.getElementById('townFestivalBanner');
   const enterPlaceBtn = document.getElementById('townEnterBtn');
 
   const walkLeftBtn = document.getElementById('townWalkLeftBtn');
@@ -425,12 +460,69 @@ export function setupTownScreen(stateManager) {
       stateManager.setState('STORE', { shopId: place.shopId, aisle: place.preferredTab || null, from: 'TOWN' });
       return;
     }
+    if (place.targetState === 'CLINIC') {
+      stateManager.setState('CLINIC', { clinicType: place.clinicType || 'human', from: 'TOWN' });
+      return;
+    }
     if (place.targetState === 'HOME_GARDEN') {
       stateManager.setState('HOME', { room: 'garden' });
     } else if (place.targetState === 'HOME') {
       stateManager.setState('HOME', { room: 'living_room' });
     } else {
       stateManager.setState(place.targetState);
+    }
+  }
+
+  function renderFestivalBanner() {
+    if (!festivalBannerEl) return;
+    const fest = FestivalManager.getActiveFestival();
+    if (!fest) {
+      festivalBannerEl.classList.add('hidden');
+      festivalBannerEl.innerHTML = '';
+      return;
+    }
+    festivalBannerEl.classList.remove('hidden');
+    if (fest.kind === 'town') {
+      festivalBannerEl.innerHTML = `
+        <div class="fest-banner-info">
+          <strong>${fest.icon} Stadtfest heute: ${fest.title}!</strong>
+          <span>${fest.subtitle}</span>
+        </div>
+        <button type="button" id="townGoFestBtn" class="btn btn-small btn-primary">
+          ${fest.claimedGift ? '✓ Fest-Stand ansehen' : '🎁 Zum Fest-Stand laufen!'}
+        </button>
+      `;
+      festivalBannerEl.querySelector('#townGoFestBtn')?.addEventListener('click', () => {
+        navigateInTown(fest.boothX, fest.boothY, null, () => {
+          const res = FestivalManager.claimFestivalGift();
+          if (res.ok) {
+            player.speechText = 'Hurra! Fest-Geschenk! 🎉';
+            player.speechTimer = 140;
+            if (statusEl) statusEl.textContent = res.festival.giftText;
+            renderFestivalBanner();
+          } else {
+            if (statusEl) statusEl.textContent = `${fest.icon} Du genießt das ${fest.title} auf der Promenade!`;
+          }
+        });
+        if (statusEl) statusEl.textContent = `🎉 Du läufst zum ${fest.boothLabel}!`;
+      });
+    } else {
+      const targetPlace = TOWN_PLACES.find((p) => p.shopId === fest.shopId);
+      festivalBannerEl.innerHTML = `
+        <div class="fest-banner-info">
+          <strong>${fest.icon} Laden-Fest: ${fest.title}</strong>
+          <span>${fest.subtitle}</span>
+        </div>
+        <button type="button" id="townGoShopFestBtn" class="btn btn-small btn-primary">
+          🎉 Direkt zum Geschäft!
+        </button>
+      `;
+      festivalBannerEl.querySelector('#townGoShopFestBtn')?.addEventListener('click', () => {
+        if (targetPlace) {
+          navigateInTown(targetPlace.x, targetPlace.y, targetPlace);
+          if (statusEl) statusEl.textContent = `🎉 Du läufst zum Fest bei ${targetPlace.label}!`;
+        }
+      });
     }
   }
 
@@ -686,8 +778,27 @@ export function setupTownScreen(stateManager) {
         return;
       }
 
+      const townFest = FestivalManager.getTownFestival();
+      if (townFest && Math.abs(worldX - townFest.boothX) <= 82 && worldY >= 360) {
+        navigateInTown(townFest.boothX, townFest.boothY, null, () => {
+          const res = FestivalManager.claimFestivalGift();
+          if (res.ok) {
+            player.speechText = 'Hurra! Fest-Geschenk! 🎉';
+            player.speechTimer = 140;
+            if (statusEl) statusEl.textContent = res.festival.giftText;
+            renderFestivalBanner();
+          } else if (statusEl) {
+            statusEl.textContent = `${townFest.icon} Viel Spaß beim ${townFest.title}!`;
+          }
+        });
+        if (statusEl) statusEl.textContent = `🎉 Du läufst zum ${townFest.boothLabel}!`;
+        return;
+      }
+
       for (const p of TOWN_PLACES) {
-        if (Math.abs(worldX - p.x) <= 98 && worldY >= 55 && worldY <= 278) {
+        const isLowerPlace = p.y >= LOWER_WALK_MIN_Y;
+        const yHit = isLowerPlace ? (worldY >= 360 && worldY <= 460) : (worldY >= 55 && worldY <= 278);
+        if (Math.abs(worldX - p.x) <= 98 && yHit) {
           navigateInTown(p.x, p.y, p);
           if (statusEl) statusEl.textContent = `🚶 Du läufst zu: ${p.label} – ${p.desc}`;
           return;
@@ -1506,28 +1617,176 @@ export function setupTownScreen(stateManager) {
       windowItems: ['🍦', '🧇', '🥤']
     });
 
-    // 9. Renn-Stadion Arch at end of Street
+    // 9. Tierarztpraxis (Dr. Pfote für Tiere!)
+    drawShoppingStreetStore({
+      x: 3870,
+      wall: '#ecfdf5',
+      trim: '#059669',
+      awningA: '#10b981',
+      awningB: '#ffffff',
+      signText: '🩺 TIERARZT',
+      signColor: '#047857',
+      windowItems: ['🐾', '🩺', '❤️']
+    });
+
+    // 10. Arztpraxis (Dr. Sonnenschein für Menschen!)
+    drawShoppingStreetStore({
+      x: 4185,
+      wall: '#f0f9ff',
+      trim: '#0284c7',
+      awningA: '#38bdf8',
+      awningB: '#ffffff',
+      signText: '🏥 ARZTPRAXIS',
+      signColor: '#0369a1',
+      windowItems: ['🩺', '🩹', '🌡️']
+    });
+
+    // 11. Renn-Stadion Arch at end of Street
     ctx.save();
     ctx.strokeStyle = '#f43f8e';
     ctx.lineWidth = 14;
     ctx.beginPath();
-    ctx.arc(3870, 222, 86, Math.PI, 0);
+    ctx.arc(4500, 222, 86, Math.PI, 0);
     ctx.stroke();
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.arc(3870, 222, 76, Math.PI, 0);
+    ctx.arc(4500, 222, 76, Math.PI, 0);
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.roundRect(3780, 208, 180, 26, [13]);
+    ctx.roundRect(4410, 208, 180, 26, [13]);
     ctx.fill();
     ctx.font = '800 12px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = '#be185d';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🏃 Renn-Stadion (Start!)', 3870, 221);
+    ctx.fillText('🏃 Renn-Stadion (Start!)', 4500, 221);
     ctx.restore();
+
+    // Shop-specific Festival Decoration (Balloons + Fest Banner above the celebrating shop!)
+    const activeFest = FestivalManager.getActiveFestival();
+    if (activeFest && activeFest.kind === 'shop') {
+      const shopPlace = TOWN_PLACES.find((pl) => pl.shopId === activeFest.shopId);
+      if (shopPlace) {
+        ctx.save();
+        const bob = Math.sin(animFrame * 0.08) * 4;
+        const bCols = ['#ec4899', '#fbbf24', '#38bdf8', '#10b981'];
+        [-96, -78, 78, 96].forEach((ox, bi) => {
+          ctx.strokeStyle = '#64748b';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(shopPlace.x + ox, 70);
+          ctx.lineTo(shopPlace.x + ox, 40 + bob);
+          ctx.stroke();
+          ctx.fillStyle = bCols[bi % bCols.length];
+          ctx.beginPath();
+          ctx.arc(shopPlace.x + ox, 34 + bob, 9, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = activeFest.accent;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(shopPlace.x - 68, 22 + bob * 0.4, 136, 22, [11]);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '800 10.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = '#9d174d';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`🎉 FEST! -${Math.round((activeFest.discount || 0.2) * 100)}%`, shopPlace.x, 33 + bob * 0.4);
+        ctx.restore();
+      }
+    }
+
+    // Town-Wide Street Festival Decorations & Interactive Booth on Lower Promenade!
+    if (activeFest && activeFest.kind === 'town') {
+      ctx.save();
+      // Overhead colorful bunting flags along the Einkaufsstraße
+      const flagColors = ['#ec4899', '#fbbf24', '#38bdf8', '#10b981', '#a855f7'];
+      for (let bx = STREET_START_X + 30; bx < WORLD_WIDTH - 120; bx += 220) {
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(bx, 42);
+        ctx.quadraticCurveTo(bx + 110, 74, bx + 220, 42);
+        ctx.stroke();
+        for (let f = 1; f <= 6; f++) {
+          const t = f / 7;
+          const fx = bx + t * 220;
+          const fy = 42 + 4 * t * (1 - t) * 32;
+          ctx.fillStyle = flagColors[(f + Math.floor(bx / 100)) % flagColors.length];
+          ctx.beginPath();
+          ctx.moveTo(fx - 7, fy);
+          ctx.lineTo(fx + 7, fy);
+          ctx.lineTo(fx, fy + 14);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // Interactive Festival Booth on Lower Promenade
+      const fx = activeFest.boothX;
+      const fy = activeFest.boothY + 12;
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.roundRect(fx - 56, fy - 42, 112, 42, [10]);
+      ctx.fill();
+      ctx.strokeStyle = activeFest.accent;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      for (let si = 0; si < 5; si++) {
+        ctx.fillStyle = si % 2 === 0 ? activeFest.accent : '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(fx - 58 + si * 23.2, fy - 58, 23.2, 18, [4, 4, 8, 8]);
+        ctx.fill();
+      }
+      ctx.font = '800 10px "Plus Jakarta Sans", sans-serif';
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.fillText(activeFest.claimedGift ? `${activeFest.icon} Fest-Stand` : `🎁 ${activeFest.boothLabel}`, fx, fy - 20);
+      ctx.restore();
+    }
+
+    // Player's Own Flea Market Spot on Lower Promenade (x: 2452, y: 408)
+    {
+      const fmState = FleamarketManager.getState();
+      const fx = 2452;
+      const fy = 422;
+      ctx.save();
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.roundRect(fx - 56, fy - 34, 112, 32, [9]);
+      ctx.fill();
+      ctx.strokeStyle = fmState.standOpen ? '#10b981' : '#d97706';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      for (let si = 0; si < 4; si++) {
+        ctx.fillStyle = si % 2 === 0 ? '#f43f5e' : '#fef3c7';
+        ctx.beginPath();
+        ctx.roundRect(fx - 58 + si * 29, fy - 50, 29, 17, [4, 4, 8, 8]);
+        ctx.fill();
+      }
+      // Show up to 3 item icons on the mini table
+      if (fmState.slots.length > 0) {
+        ctx.font = '14px sans-serif';
+        ctx.textAlign = 'center';
+        fmState.slots.slice(0, 3).forEach((s, idx) => {
+          ctx.fillText(s.icon, fx - 24 + idx * 24, fy - 24);
+        });
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(fx - 54, fy - 72, 108, 19, [9]);
+      ctx.fill();
+      ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+      ctx.fillStyle = fmState.standOpen ? '#047857' : '#b45309';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(fmState.standOpen ? '🧺 Flohmarkt (Offen!)' : '🧺 Dein Flohmarktstand', fx, fy - 62.5);
+      ctx.restore();
+    }
 
     // Animated city cars on the road (drawn behind player when player is in foreground, or nicely along lane)
     drawStreetCars();
@@ -1705,6 +1964,15 @@ export function setupTownScreen(stateManager) {
       } else if (payload && payload.from === 'ICECREAM') {
         player.x = 3555;
         player.y = 266;
+      } else if (payload && payload.from === 'CLINIC_VET') {
+        player.x = 3870;
+        player.y = 266;
+      } else if (payload && payload.from === 'CLINIC_HUMAN') {
+        player.x = 4185;
+        player.y = 266;
+      } else if (payload && payload.from === 'FLEAMARKET') {
+        player.x = 2452;
+        player.y = 408;
       } else if (payload && payload.from === 'EDITOR') {
         player.x = 1980;
         player.y = 266;
@@ -1713,6 +1981,7 @@ export function setupTownScreen(stateManager) {
         player.x = 1490;
         player.y = 268;
       }
+      FestivalManager.tick();
       player.waypoints = [];
       player.pendingPlace = null;
       player.pendingCallback = null;
@@ -1720,6 +1989,7 @@ export function setupTownScreen(stateManager) {
       petFollowers.reset(player.x, player.y + 4);
       MailboxManager.ensureDailyMail();
       updateCoinsUI();
+      renderFestivalBanner();
       renderDistrictBar();
       renderTransportBar();
       talkPanel.refresh();
