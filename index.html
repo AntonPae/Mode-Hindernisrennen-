@@ -140,6 +140,7 @@
         <div class="coin-wallet-bar">
           <span class="coin-pill">🪙 Bargeld: <strong id="bgCoinsVal">0</strong></span>
           <span class="bank-pill">🏦 Bank: <strong data-bank-val>0</strong></span>
+          <span class="debt-pill hidden">💸 Schulden: <strong data-debt-val>0</strong></span>
           <span class="level-pill">🏆 Rekord: <strong id="bgHighscoreBestVal">0</strong> m</span>
           <button type="button" id="bgHighscoreBtn" class="btn btn-primary">🏆 Highscore-Liste</button>
           <button type="button" id="openEarnBgBtn" class="btn btn-earn">💰 Geld verdienen</button>
@@ -169,6 +170,7 @@
         <div class="coin-wallet-bar">
           <span class="coin-pill">🪙 Bargeld: <strong id="townCoinsVal">0</strong></span>
           <span class="bank-pill">🏦 Bank: <strong data-bank-val>0</strong></span>
+          <span class="debt-pill hidden">💸 Schulden: <strong data-debt-val>0</strong></span>
           <span class="level-pill">🏆 Level <strong id="townLevelVal">1</strong></span>
           <button type="button" id="openEarnTownBtn" class="btn btn-earn">💰 Geld verdienen</button>
           <button type="button" id="townMailboxBtn" class="btn btn-mailbox">📬 Briefkasten</button>
@@ -218,6 +220,7 @@
         <div class="coin-wallet-bar">
           <span class="coin-pill">🪙 Bargeld: <strong id="storeCoinsVal">0</strong></span>
           <span class="bank-pill">🏦 Bank: <strong data-bank-val>0</strong></span>
+          <span class="debt-pill hidden">💸 Schulden: <strong data-debt-val>0</strong></span>
           <span class="level-pill">🏆 Level <strong id="storeLevelVal">1</strong></span>
           <span class="supply-pill">🛒 Einkaufskorb: <strong id="storeBasketCountVal">0</strong></span>
         </div>
@@ -258,6 +261,7 @@
               <button type="button" id="storePayBtn" class="btn btn-small btn-primary" disabled>💳 Zur Kasse</button>
               <button type="button" id="storeClearBasketBtn" class="btn btn-small btn-secondary" disabled>🗑️ Leeren</button>
               <button type="button" id="storeGoBankBtn" class="btn btn-small btn-earn hidden">🏦 Zur Bank</button>
+              <button type="button" id="storeDebtBuyBtn" class="btn btn-small btn-debt hidden">🧾 Auf Schulden</button>
             </div>
           </div>
           <div class="ice-menu-header">
@@ -282,6 +286,7 @@
         <div class="coin-wallet-bar">
           <span class="bank-pill">🏦 Bankguthaben: <strong id="bankBalanceHeaderVal">0</strong> 🪙</span>
           <span class="coin-pill">🪙 Bargeld dabei: <strong id="bankWalletHeaderVal">0</strong></span>
+          <span class="debt-pill hidden">💸 Schulden: <strong data-debt-val>0</strong></span>
         </div>
         <div id="bankToast" class="shop-toast hidden"></div>
       </header>
@@ -319,6 +324,24 @@
             <div class="bank-stat-card is-wallet">
               <span>🪙 Bargeld (Portemonnaie)</span>
               <strong><span id="bankCardWalletVal">0</span> 🪙</strong>
+            </div>
+            <div class="bank-stat-card is-debt">
+              <span>💸 Offene Schulden</span>
+              <strong><span id="bankCardDebtVal">0</span> / <span id="bankCardCreditLimitVal">300</span> 🪙</strong>
+            </div>
+          </div>
+
+          <div class="bank-action-box bank-debt-box">
+            <h3>💳 Schulden abbezahlen &amp; Kredit</h3>
+            <div class="bank-quick-row">
+              <button type="button" data-bank-repay="10" class="btn btn-small btn-primary">💳 10 🪙 abzahlen</button>
+              <button type="button" data-bank-repay="25" class="btn btn-small btn-primary">💳 25 🪙 abzahlen</button>
+              <button type="button" data-bank-repay="all" class="btn btn-small btn-home">✅ Alles abzahlen</button>
+            </div>
+            <div class="bank-deposit-row">
+              <span>Auf Schulden leihen:</span>
+              <button type="button" data-bank-borrow="25" class="btn btn-small btn-debt">🧾 +25 🪙 Kredit</button>
+              <button type="button" data-bank-borrow="50" class="btn btn-small btn-debt">🧾 +50 🪙 Kredit</button>
             </div>
           </div>
 
@@ -386,6 +409,7 @@
         <div class="coin-wallet-bar">
           <span class="coin-pill">🪙 Bargeld: <strong id="homeCoinsVal">0</strong></span>
           <span class="bank-pill">🏦 Bank: <strong data-bank-val>0</strong></span>
+          <span class="debt-pill hidden">💸 Schulden: <strong data-debt-val>0</strong></span>
           <span class="level-pill">🏆 Level <strong id="homeLevelVal">1</strong></span>
           <span class="supply-pill">🧊 Kühlschrank: <strong id="foodCountVal">5</strong></span>
           <span class="supply-pill">🥤 Getränke: <strong id="drinkCountVal">3</strong></span>
@@ -728,6 +752,7 @@
         <div class="coin-wallet-bar">
           <span class="coin-pill">🪙 Bargeld: <strong id="clinicCoinsVal">0</strong></span>
           <span class="bank-pill">🏦 Bank: <strong data-bank-val>0</strong></span>
+          <span class="debt-pill hidden">💸 Schulden: <strong data-debt-val>0</strong></span>
           <span class="level-pill">🏆 Level <strong id="clinicLevelVal">1</strong></span>
         </div>
         <div id="clinicToast" class="shop-toast hidden"></div>
@@ -779,6 +804,7 @@
         <div class="coin-wallet-bar">
           <span class="coin-pill">🪙 Bargeld: <strong id="fleamarketCoinsVal">0</strong></span>
           <span class="bank-pill">🏦 Bank: <strong data-bank-val>0</strong></span>
+          <span class="debt-pill hidden">💸 Schulden: <strong data-debt-val>0</strong></span>
           <span class="supply-pill">🛍️ Verkauft: <strong id="fleamarketSoldVal">0</strong></span>
         </div>
         <div id="fleamarketToast" class="shop-toast hidden"></div>

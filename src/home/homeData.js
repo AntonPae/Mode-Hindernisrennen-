@@ -604,7 +604,7 @@ export const HomeManager = {
     return Math.min(2, bonus);
   },
 
-  buyItem(category, itemId, customPrice = null) {
+  buyItem(category, itemId, customPrice = null, options = {}) {
     const list = HOME_CATALOG[category] || [];
     const item = list.find((i) => i.id === itemId);
     if (!item) return { ok: false, reason: 'not_found' };
@@ -616,28 +616,33 @@ export const HomeManager = {
     const state = this.getState();
     const basePrice = this.getEffectivePrice(category, item);
     const price = (typeof customPrice === 'number' && customPrice > 0) ? customPrice : basePrice;
+    const payOnCredit = Boolean(options?.payOnCredit);
 
     if (item.isConsumable) {
       const coins = ShopManager.getCoins();
-      if (coins < price) {
+      if (coins < price && !payOnCredit) {
         return { ok: false, reason: 'insufficient_funds', missing: price - coins, item, price };
       }
-      ShopManager.setCoins(coins - price);
+      const usedCash = Math.min(coins, price);
+      const debtIncurred = Math.max(0, price - usedCash);
+      ShopManager.setCoins(coins - usedCash);
       state.inventory[item.key] = (state.inventory[item.key] || 0) + item.amount;
       this.saveState(state);
-      return { ok: true, item, price, consumable: true, remainingCoins: ShopManager.getCoins() };
+      return { ok: true, item, price, usedCash, debtIncurred, consumable: true, remainingCoins: ShopManager.getCoins() };
     }
 
     if (this.hasItem(category, itemId)) {
-      return { ok: true, alreadyOwned: true, item };
+      return { ok: true, alreadyOwned: true, item, usedCash: 0, debtIncurred: 0 };
     }
 
     const coins = ShopManager.getCoins();
-    if (coins < price) {
+    if (coins < price && !payOnCredit) {
       return { ok: false, reason: 'insufficient_funds', missing: price - coins, item, price };
     }
 
-    ShopManager.setCoins(coins - price);
+    const usedCash = Math.min(coins, price);
+    const debtIncurred = Math.max(0, price - usedCash);
+    ShopManager.setCoins(coins - usedCash);
     if (!Array.isArray(state.owned[category])) state.owned[category] = [];
     state.owned[category].push(itemId);
 
@@ -656,7 +661,7 @@ export const HomeManager = {
     if (category === 'mounts' || category === 'vehicles') {
       window.dispatchEvent(new CustomEvent('runner:transport-updated', { detail: state.activeTransport }));
     }
-    return { ok: true, item, price, remainingCoins: ShopManager.getCoins() };
+    return { ok: true, item, price, usedCash, debtIncurred, remainingCoins: ShopManager.getCoins() };
   },
 
   buyHomeMysteryBox() {

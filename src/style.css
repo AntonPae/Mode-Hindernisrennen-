@@ -3107,6 +3107,35 @@ body, html {
   box-shadow: 0 2px 8px rgba(2, 132, 199, 0.14);
 }
 
+.debt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%);
+  color: #be123c;
+  border: 1.5px solid #fb7185;
+  border-radius: 999px;
+  padding: 0.36rem 0.85rem;
+  font-size: 0.88rem;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(225, 29, 72, 0.14);
+}
+
+.debt-pill.hidden {
+  display: none;
+}
+
+.btn-debt {
+  background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 3px 10px rgba(234, 88, 12, 0.24);
+}
+
+.btn-debt:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
 .top-hud-actions {
   display: flex;
   align-items: center;
@@ -3182,6 +3211,17 @@ body, html {
   background: linear-gradient(135deg, #fef9c3 0%, #fffbeb 100%);
   border-color: #fbbf24;
   color: #92400e;
+}
+
+.bank-stat-card.is-debt {
+  grid-column: 1 / -1;
+  background: linear-gradient(135deg, #fff1f2 0%, #fff7ed 100%);
+  border-color: #fb7185;
+  color: #be123c;
+}
+
+.bank-debt-box h3 {
+  color: #c2410c;
 }
 
 .bank-stat-card span {
@@ -3347,6 +3387,8 @@ body, html {
 
 .bank-tx-amount.is-in { color: #059669; }
 .bank-tx-amount.is-out { color: #0284c7; }
+.bank-tx-amount.is-debt { color: #dc2626; }
+.bank-tx-amount.is-repay { color: #059669; }
 .bank-tx-amount.is-reset { color: #d97706; }
 
 .bank-tx-empty {

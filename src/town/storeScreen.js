@@ -506,6 +506,7 @@ export function setupStoreScreen(stateManager) {
   const payBtn = document.getElementById('storePayBtn');
   const clearBasketBtn = document.getElementById('storeClearBasketBtn');
   const goBankBtn = document.getElementById('storeGoBankBtn');
+  const debtBuyBtn = document.getElementById('storeDebtBuyBtn');
   const talkMountEl = document.getElementById('storeTalkMount');
 
   const walkLeftBtn = document.getElementById('storeWalkLeftBtn');
@@ -823,9 +824,24 @@ export function setupStoreScreen(stateManager) {
         goBankBtn.textContent = `🏦 Zur Bank (${BankManager.getBalance()} 🪙)`;
       }
     }
+    if (debtBuyBtn) {
+      const needDebt = basket.length > 0 && coins < total;
+      debtBuyBtn.classList.toggle('hidden', !needDebt);
+      if (needDebt) {
+        const missing = total - coins;
+        const avail = BankManager.getAvailableCredit();
+        if (missing <= avail) {
+          debtBuyBtn.disabled = false;
+          debtBuyBtn.textContent = `🧾 Auf Schulden (+${missing} 🪙)`;
+        } else {
+          debtBuyBtn.disabled = false;
+          debtBuyBtn.textContent = `🔒 Kreditlimit (${BankManager.getDebt()}/${BankManager.getCreditLimit()} 🪙)`;
+        }
+      }
+    }
   }
 
-  function performCheckout() {
+  function performCheckout({ payOnDebt = false } = {}) {
     if (basket.length === 0) {
       showToast('🛒 Dein Einkaufskorb ist noch leer! Nimm erst etwas aus den Regalen.', 'info');
       if (statusEl) statusEl.textContent = '🛒 Dein Einkaufskorb ist leer — wähle rechts erst ein Produkt aus!';
@@ -835,14 +851,29 @@ export function setupStoreScreen(stateManager) {
     const coins = ShopManager.getCoins();
     if (coins < total) {
       const missing = total - coins;
-      const bankBal = BankManager.getBalance();
-      const warnMsg = bankBal >= missing
-        ? `🏦 Noch ${missing} 🪙 Bargeld nötig! Geh kurz zur 🏦 Traum-Bank & heb Geld ab (Konto: ${bankBal} 🪙)!`
-        : `🔒 An der Kasse fehlen noch ${missing} 🪙 Bargeld! Heb auf der 🏦 Bank Geld ab oder arbeite im Café/Hundesitting.`;
-      showToast(warnMsg, 'warn');
-      if (statusEl) statusEl.textContent = warnMsg;
-      renderBasketBar();
-      return;
+      if (!payOnDebt) {
+        const bankBal = BankManager.getBalance();
+        const availCredit = BankManager.getAvailableCredit();
+        const creditHint = missing <= availCredit
+          ? ' Oder tippe auf „🧾 Auf Schulden“!'
+          : '';
+        const warnMsg = bankBal >= missing
+          ? `🏦 Noch ${missing} 🪙 Bargeld nötig! Geh kurz zur 🏦 Traum-Bank (Konto: ${bankBal} 🪙)${creditHint}`
+          : `🔒 Noch ${missing} 🪙 Bargeld nötig!${creditHint || ' Heb auf der 🏦 Bank ab oder arbeite im Café.'}`;
+        showToast(warnMsg, 'warn');
+        if (statusEl) statusEl.textContent = warnMsg;
+        renderBasketBar();
+        return;
+      }
+
+      const availCredit = BankManager.getAvailableCredit();
+      if (missing > availCredit) {
+        const limitMsg = `🔒 Kreditlimit erreicht! Dir fehlen ${missing} 🪙, frei sind noch ${availCredit} 🪙 (Limit: ${BankManager.getCreditLimit()} 🪙). Zahl erst in der 🏦 Bank Schulden ab!`;
+        showToast(limitMsg, 'warn');
+        if (statusEl) statusEl.textContent = limitMsg;
+        renderBasketBar();
+        return;
+      }
     }
 
     const boughtNames = [];
@@ -853,11 +884,13 @@ export function setupStoreScreen(stateManager) {
     let hasMount = false;
     let hasVehicle = false;
     let hasStable = false;
+    let totalDebtIncurred = 0;
 
     purchasedSnapshot.forEach((entry) => {
       if (entry.kind === 'shop') {
-        const res = ShopManager.buyItem(entry.category, entry.item.id, entry.price);
+        const res = ShopManager.buyItem(entry.category, entry.item.id, entry.price, { payOnCredit: payOnDebt });
         if (res.ok) {
+          totalDebtIncurred += (res.debtIncurred || 0);
           boughtNames.push(`${entry.item.icon || ''} ${entry.item.name}`);
           if (entry.category !== 'background') {
             equipCharacterItem(entry.category, entry.item.id);
@@ -875,8 +908,9 @@ export function setupStoreScreen(stateManager) {
           remainingBasket.push(entry);
         }
       } else {
-        const res = HomeManager.buyItem(entry.category, entry.item.id, entry.price);
+        const res = HomeManager.buyItem(entry.category, entry.item.id, entry.price, { payOnCredit: payOnDebt });
         if (res.ok) {
+          totalDebtIncurred += (res.debtIncurred || 0);
           boughtNames.push(`${entry.item.icon || ''} ${entry.item.name}`);
           if (entry.item.key === 'food' || entry.item.key === 'fridgeSnacks' || entry.item.key === 'drinks') hasFridgeGoods = true;
           if (entry.category === 'pets') hasPet = true;
@@ -892,6 +926,11 @@ export function setupStoreScreen(stateManager) {
         }
       }
     });
+
+    if (totalDebtIncurred > 0) {
+      const storeLabel = getStore().title.replace(/^[^\s]+\s/, '');
+      BankManager.recordDebt(totalDebtIncurred, `🧾 ${storeLabel} (auf Schulden)`);
+    }
 
     basket = remainingBasket;
 
@@ -911,11 +950,15 @@ export function setupStoreScreen(stateManager) {
     tryingOnLabel = null;
     scannerBeamTimer = 46;
     receiptPopTimer = 110;
-    receiptText = `BEEP! ${boughtNames.length}x bezahlt!`;
-    cashierBubble = 'Vielen Dank & viel Freude damit!';
-    cashierBubbleTimer = 120;
+    receiptText = totalDebtIncurred > 0
+      ? `SCHULDEN! +${totalDebtIncurred} 🪙`
+      : `BEEP! ${boughtNames.length}x bezahlt!`;
+    cashierBubble = totalDebtIncurred > 0
+      ? `Aufgeschrieben! Vergiss die 🏦 Bank später nicht!`
+      : 'Vielen Dank & viel Freude damit!';
+    cashierBubbleTimer = 135;
 
-    spawnFX('#10b981', 745, 225, 14);
+    spawnFX(totalDebtIncurred > 0 ? '#f97316' : '#10b981', 745, 225, 14);
     spawnFX('#fbbf24', player.x, player.y - 40, 10);
 
     updateHeaderStats();
@@ -923,14 +966,16 @@ export function setupStoreScreen(stateManager) {
     renderShelfInspector();
     window.dispatchEvent(new CustomEvent('runner:coins-updated'));
 
-    let msg = `🧾 Kassenbon: ${boughtNames.join(', ')} bezahlt!`;
+    let msg = totalDebtIncurred > 0
+      ? `🧾 Auf Schulden gekauft: ${boughtNames.join(', ')} (+${totalDebtIncurred} 🪙 Schulden — in der 🏦 Bank abbezahlen)!`
+      : `🧾 Kassenbon: ${boughtNames.join(', ')} bezahlt!`;
     if (hasFridgeGoods) msg += ' Alles direkt in deinen Kühlschrank geräumt!';
     if (hasPet) msg += ' Dein neues Haustier wartet im Tierzimmer (oder an der Leine)!';
     if (hasMount) msg += ' Dein neues Reittier ist bereit zum Draufreiten & für den Stall!';
     if (hasVehicle) msg += ' Dein neues Gefährt wartet draußen auf der Straße auf dich!';
     if (hasStable) msg += ' Dein eigener Reit-Stall steht ab sofort bei dir Zuhause!';
-    showToast(msg, 'success');
-    if (statusEl) statusEl.textContent = `💳 *BEEP!* Bezahlt: ${boughtNames.join(', ')} — danke für deinen Einkauf!`;
+    showToast(msg, totalDebtIncurred > 0 ? 'info' : 'success');
+    if (statusEl) statusEl.textContent = msg;
   }
 
   function buyMysteryAtPedestal() {
@@ -1662,6 +1707,19 @@ export function setupStoreScreen(stateManager) {
     goBankBtn.addEventListener('click', () => {
       restoreTryOnConfig();
       stateManager.setState('BANK', { from: 'STORE' });
+    });
+  }
+  if (debtBuyBtn) {
+    debtBuyBtn.addEventListener('click', () => {
+      if (basket.length === 0) {
+        showToast('🛒 Dein Einkaufskorb ist noch leer!', 'info');
+        return;
+      }
+      if (player.x >= 680) {
+        performCheckout({ payOnDebt: true });
+      } else {
+        navigateInStore(705, 290, () => performCheckout({ payOnDebt: true }));
+      }
     });
   }
 
@@ -2706,7 +2764,14 @@ export function setupStoreScreen(stateManager) {
   window.addEventListener('runner:coins-updated', () => {
     if (stateManager.getState() === 'STORE') {
       updateHeaderStats();
+      renderBasketBar();
       renderShelfInspector();
+    }
+  });
+
+  window.addEventListener('runner:bank-updated', () => {
+    if (stateManager.getState() === 'STORE') {
+      renderBasketBar();
     }
   });
 

@@ -280,10 +280,10 @@ export const ShopManager = {
     return item.price;
   },
 
-  buyItem(category, itemId, customPrice = null) {
+  buyItem(category, itemId, customPrice = null, options = {}) {
     const item = this.getItem(category, itemId);
     if (!item) return { ok: false, reason: 'not_found' };
-    if (this.isUnlocked(category, itemId)) return { ok: true, alreadyUnlocked: true };
+    if (this.isUnlocked(category, itemId)) return { ok: true, alreadyUnlocked: true, usedCash: 0, debtIncurred: 0 };
 
     if (!this.isLevelUnlocked(item)) {
       return { ok: false, reason: 'level_locked', requiredLevel: item.unlockLevel, item };
@@ -292,15 +292,19 @@ export const ShopManager = {
     const basePrice = this.getEffectivePrice(category, item);
     const price = (typeof customPrice === 'number' && customPrice > 0) ? customPrice : basePrice;
     const coins = this.getCoins();
-    if (coins < price) {
+    const payOnCredit = Boolean(options?.payOnCredit);
+
+    if (coins < price && !payOnCredit) {
       return { ok: false, reason: 'insufficient_funds', missing: price - coins, item, price };
     }
 
-    this.setCoins(coins - price);
+    const usedCash = Math.min(coins, price);
+    const debtIncurred = Math.max(0, price - usedCash);
+    this.setCoins(coins - usedCash);
     const unlocked = this.getUnlocked();
     unlocked[category].push(itemId);
     localStorage.setItem(UNLOCKED_KEY, JSON.stringify(unlocked));
-    return { ok: true, item, price, remainingCoins: this.getCoins() };
+    return { ok: true, item, price, usedCash, debtIncurred, remainingCoins: this.getCoins() };
   },
 
   buyMysteryBox() {

@@ -77,6 +77,7 @@ export const BankManager = {
           }
           const upgraded = {
             bankBalance: nextBank,
+            debt: Math.max(0, Math.floor(parsed.debt || 0)),
             transactions: txs,
             rebalancedV1: true,
             rebalancedV2: true
@@ -89,7 +90,7 @@ export const BankManager = {
       // fall through to migration
     }
 
-    const migrated = createMigratedState();
+    const migrated = { ...createMigratedState(), debt: 0 };
     this.saveState(migrated);
     return migrated;
   },
@@ -98,6 +99,7 @@ export const BankManager = {
     try {
       const trimmed = {
         bankBalance: Math.max(0, Math.floor(state.bankBalance || 0)),
+        debt: Math.max(0, Math.floor(state.debt || 0)),
         transactions: Array.isArray(state.transactions) ? state.transactions.slice(0, 24) : [],
         rebalancedV1: true,
         rebalancedV2: true
@@ -112,6 +114,19 @@ export const BankManager = {
     return this.getState().bankBalance;
   },
 
+  getDebt() {
+    return this.getState().debt || 0;
+  },
+
+  getCreditLimit() {
+    const level = ShopManager.getStats().level || 1;
+    return 300 + Math.max(0, level - 1) * 150;
+  },
+
+  getAvailableCredit() {
+    return Math.max(0, this.getCreditLimit() - this.getDebt());
+  },
+
   getTransactions() {
     return this.getState().transactions;
   },
@@ -120,17 +135,131 @@ export const BankManager = {
     const safe = Math.max(0, Math.floor(amount || 0));
     if (safe <= 0) return this.getBalance();
     const state = this.getState();
-    state.bankBalance += safe;
+
+    let toBank = safe;
+    if (state.debt > 0) {
+      const repaid = Math.min(state.debt, Math.floor(safe * 0.5));
+      if (repaid > 0) {
+        state.debt -= repaid;
+        toBank = safe - repaid;
+        state.transactions.unshift({
+          id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          kind: 'repay',
+          label: `💳 Tilgung (${label})`,
+          amount: repaid,
+          at: Date.now()
+        });
+      }
+    }
+
+    if (toBank > 0) {
+      state.bankBalance += toBank;
+      state.transactions.unshift({
+        id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        kind: 'in',
+        label,
+        amount: toBank,
+        at: Date.now()
+      });
+    }
+
+    this.saveState(state);
+    notifyBankAndCoins();
+    return state.bankBalance;
+  },
+
+  recordDebt(amount, label = '🧾 Einkauf auf Schulden') {
+    const safe = Math.max(0, Math.floor(amount || 0));
+    if (safe <= 0) return { ok: true, added: 0, debt: this.getDebt() };
+    const state = this.getState();
+    const limit = this.getCreditLimit();
+    if (state.debt + safe > limit) {
+      return {
+        ok: false,
+        reason: 'credit_limit_reached',
+        available: Math.max(0, limit - state.debt),
+        limit
+      };
+    }
+    state.debt += safe;
     state.transactions.unshift({
       id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      kind: 'in',
+      kind: 'debt',
       label,
       amount: safe,
       at: Date.now()
     });
     this.saveState(state);
     notifyBankAndCoins();
-    return state.bankBalance;
+    return { ok: true, added: safe, debt: state.debt, limit };
+  },
+
+  borrowToWallet(amount) {
+    const req = Math.max(0, Math.floor(amount || 0));
+    if (req <= 0) return { ok: false, reason: 'invalid' };
+    const state = this.getState();
+    const limit = this.getCreditLimit();
+    if (state.debt + req > limit) {
+      return {
+        ok: false,
+        reason: 'credit_limit_reached',
+        available: Math.max(0, limit - state.debt),
+        limit
+      };
+    }
+    state.debt += req;
+    state.transactions.unshift({
+      id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      kind: 'debt',
+      label: '💳 Kredit aufgenommen (Portemonnaie)',
+      amount: req,
+      at: Date.now()
+    });
+    this.saveState(state);
+    const wallet = ShopManager.addCoins(req);
+    notifyBankAndCoins();
+    return { ok: true, amount: req, debt: state.debt, wallet, limit };
+  },
+
+  repayDebt(amount) {
+    const state = this.getState();
+    if (state.debt <= 0) return { ok: false, reason: 'no_debt' };
+    const req = Math.max(0, Math.floor(amount || 0));
+    if (req <= 0) return { ok: false, reason: 'invalid' };
+
+    const target = Math.min(state.debt, req);
+    const fromBank = Math.min(state.bankBalance, target);
+    const wallet = ShopManager.getCoins();
+    const fromWallet = Math.min(wallet, target - fromBank);
+    const paid = fromBank + fromWallet;
+
+    if (paid <= 0) {
+      return { ok: false, reason: 'no_funds' };
+    }
+
+    state.bankBalance -= fromBank;
+    if (fromWallet > 0) {
+      ShopManager.setCoins(wallet - fromWallet);
+    }
+    state.debt -= paid;
+    state.transactions.unshift({
+      id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      kind: 'repay',
+      label: '💳 Schulden abgezahlt',
+      amount: paid,
+      at: Date.now()
+    });
+    this.saveState(state);
+    notifyBankAndCoins();
+    return {
+      ok: true,
+      paid,
+      fromBank,
+      fromWallet,
+      remainingDebt: state.debt,
+      bankBalance: state.bankBalance,
+      wallet: ShopManager.getCoins()
+    };
   },
 
   withdrawToWallet(amount) {
@@ -182,6 +311,7 @@ export const BankManager = {
     ShopManager.setCoins(safeWallet);
     const state = {
       bankBalance: safeBank,
+      debt: 0,
       transactions: [
         {
           id: `tx_${Date.now()}`,
@@ -196,7 +326,7 @@ export const BankManager = {
     };
     this.saveState(state);
     notifyBankAndCoins();
-    return { ok: true, wallet: safeWallet, bankBalance: safeBank };
+    return { ok: true, wallet: safeWallet, bankBalance: safeBank, debt: 0 };
   },
 
   getAccountMeta() {

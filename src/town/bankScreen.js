@@ -41,6 +41,8 @@ export function setupBankScreen(stateManager) {
   const bankBalanceHeaderEl = document.getElementById('bankBalanceHeaderVal');
   const bankCardBalanceEl = document.getElementById('bankCardBalanceVal');
   const bankCardWalletEl = document.getElementById('bankCardWalletVal');
+  const bankCardDebtEl = document.getElementById('bankCardDebtVal');
+  const bankCardCreditLimitEl = document.getElementById('bankCardCreditLimitVal');
   const bankCustomInput = document.getElementById('bankCustomAmountInput');
   const bankWithdrawCustomBtn = document.getElementById('bankWithdrawCustomBtn');
   const bankDepositCustomBtn = document.getElementById('bankDepositCustomBtn');
@@ -137,6 +139,9 @@ export function setupBankScreen(stateManager) {
   function refreshUI() {
     const bankBal = BankManager.getBalance();
     const walletCoins = ShopManager.getCoins();
+    const debt = BankManager.getDebt();
+    const creditLimit = BankManager.getCreditLimit();
+    const availCredit = BankManager.getAvailableCredit();
     const accMeta = BankManager.getAccountMeta();
     if (bankAccountNameInput && document.activeElement !== bankAccountNameInput) {
       bankAccountNameInput.value = accMeta.name;
@@ -145,6 +150,8 @@ export function setupBankScreen(stateManager) {
     if (bankBalanceHeaderEl) bankBalanceHeaderEl.textContent = bankBal;
     if (bankCardBalanceEl) bankCardBalanceEl.textContent = bankBal;
     if (bankCardWalletEl) bankCardWalletEl.textContent = walletCoins;
+    if (bankCardDebtEl) bankCardDebtEl.textContent = debt;
+    if (bankCardCreditLimitEl) bankCardCreditLimitEl.textContent = creditLimit;
 
     document.querySelectorAll('[data-bank-withdraw]').forEach((btn) => {
       const val = btn.dataset.bankWithdraw;
@@ -164,14 +171,39 @@ export function setupBankScreen(stateManager) {
       }
     });
 
+    const totalFunds = bankBal + walletCoins;
+    document.querySelectorAll('[data-bank-repay]').forEach((btn) => {
+      const val = btn.dataset.bankRepay;
+      if (debt <= 0 || totalFunds <= 0) {
+        btn.disabled = true;
+      } else if (val === 'all') {
+        btn.disabled = false;
+      } else {
+        btn.disabled = totalFunds < 1;
+      }
+    });
+
+    document.querySelectorAll('[data-bank-borrow]').forEach((btn) => {
+      const amt = Number(btn.dataset.bankBorrow || 0);
+      btn.disabled = availCredit < amt;
+    });
+
     if (bankTxListEl) {
       const txs = BankManager.getTransactions();
       if (txs.length === 0) {
         bankTxListEl.innerHTML = '<div class="bank-tx-empty">Noch keine Kontobewegungen.</div>';
       } else {
         bankTxListEl.innerHTML = txs.slice(0, 12).map((tx) => {
-          const sign = tx.kind === 'out' ? '−' : tx.kind === 'in' ? '+' : '⚖️';
-          const cls = tx.kind === 'out' ? 'is-out' : tx.kind === 'in' ? 'is-in' : 'is-reset';
+          const sign = (tx.kind === 'out' || tx.kind === 'repay') ? '−' : (tx.kind === 'in' || tx.kind === 'debt') ? '+' : '⚖️';
+          const cls = tx.kind === 'out'
+            ? 'is-out'
+            : tx.kind === 'in'
+              ? 'is-in'
+              : tx.kind === 'debt'
+                ? 'is-debt'
+                : tx.kind === 'repay'
+                  ? 'is-repay'
+                  : 'is-reset';
           return `
             <div class="bank-tx-item">
               <div class="bank-tx-meta">
@@ -229,11 +261,61 @@ export function setupBankScreen(stateManager) {
     showToast(`🏦 ${res.amount} 🪙 eingezahlt! Neuer Kontostand: ${res.bankBalance} 🪙.`, 'success');
   }
 
+  function handleRepayDebt(rawAmount) {
+    const debt = BankManager.getDebt();
+    if (debt <= 0) {
+      showToast('🎉 Du hast gar keine offenen Schulden!', 'success');
+      return;
+    }
+    const req = rawAmount === 'all' ? debt : Math.max(0, Math.floor(Number(rawAmount) || 0));
+    const res = BankManager.repayDebt(req);
+    if (!res.ok) {
+      showToast('Du brauchst erst etwas Guthaben oder Bargeld zum Abbezahlen!', 'warn');
+      return;
+    }
+    player.pose = 'pet';
+    player.poseTimer = 26;
+    bankerBubble = res.remainingDebt === 0
+      ? 'Super! Alle Schulden sind komplett abbezahlt!'
+      : `${res.paid} 🪙 getilgt! Restschuld: ${res.remainingDebt} 🪙.`;
+    bankerBubbleTimer = 150;
+    spawnFX('#10b981', 520, 225, 14);
+    refreshUI();
+    showToast(
+      res.remainingDebt === 0
+        ? `🎉 ${res.paid} 🪙 bezahlt — du bist schuldenfrei!`
+        : `💳 ${res.paid} 🪙 Schulden abgezahlt! Offen: ${res.remainingDebt} 🪙.`,
+      'success'
+    );
+  }
+
+  function handleBorrow(rawAmount) {
+    const amt = Math.max(0, Math.floor(Number(rawAmount) || 0));
+    const res = BankManager.borrowToWallet(amt);
+    if (!res.ok) {
+      showToast(`🔒 Kreditlimit erreicht! Frei sind noch ${res.available || 0} 🪙 (Limit: ${res.limit || 300} 🪙).`, 'warn');
+      return;
+    }
+    player.pose = 'pet';
+    player.poseTimer = 26;
+    bankerBubble = `${res.amount} 🪙 Kredit ausgezahlt! Schulden: ${res.debt} 🪙.`;
+    bankerBubbleTimer = 150;
+    spawnFX('#f97316', player.x, player.y - 34, 12);
+    refreshUI();
+    showToast(`💳 +${res.amount} 🪙 auf Schulden bekommen! Gesamtschulden: ${res.debt} 🪙.`, 'info');
+  }
+
   document.querySelectorAll('[data-bank-withdraw]').forEach((btn) => {
     btn.addEventListener('click', () => handleWithdraw(btn.dataset.bankWithdraw));
   });
   document.querySelectorAll('[data-bank-deposit]').forEach((btn) => {
     btn.addEventListener('click', () => handleDeposit(btn.dataset.bankDeposit));
+  });
+  document.querySelectorAll('[data-bank-repay]').forEach((btn) => {
+    btn.addEventListener('click', () => handleRepayDebt(btn.dataset.bankRepay));
+  });
+  document.querySelectorAll('[data-bank-borrow]').forEach((btn) => {
+    btn.addEventListener('click', () => handleBorrow(btn.dataset.bankBorrow));
   });
 
   if (bankWithdrawCustomBtn && bankCustomInput) {

@@ -21,8 +21,15 @@ import { setupHighscoreUI } from './game/highscoreUI.js';
 function syncMoneyAndBankBadges() {
   const wallet = ShopManager.getCoins();
   const bankBal = BankManager.getBalance();
+  const debt = BankManager.getDebt();
   document.querySelectorAll('[data-bank-val]').forEach((el) => {
     el.textContent = bankBal;
+  });
+  document.querySelectorAll('[data-debt-val]').forEach((el) => {
+    el.textContent = debt;
+  });
+  document.querySelectorAll('.debt-pill').forEach((pill) => {
+    pill.classList.toggle('hidden', debt <= 0);
   });
   [
     'editorCoinsVal',
