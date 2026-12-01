@@ -433,7 +433,7 @@ export class CoinManager {
     this.animFrame++;
     this.spawnTimer++;
 
-    if (this.spawnTimer > 55 + Math.random() * 45) {
+    if (this.spawnTimer > 110 + Math.random() * 75) {
       this.spawnTimer = 0;
       this.spawnCoinGroup(canvasWidth, groundY);
     }
@@ -466,45 +466,45 @@ export class CoinManager {
     const pattern = Math.random();
     const startX = canvasWidth + 30;
 
-    if (pattern < 0.45) {
-      // Ground row of 3 gold coins
-      for (let i = 0; i < 3; i++) {
+    if (pattern < 0.48) {
+      // Ground pair of 2 gold coins
+      for (let i = 0; i < 2; i++) {
         this.coins.push({
-          x: startX + i * 42,
+          x: startX + i * 44,
           y: groundY - 26,
           radius: 14,
           value: 1,
           kind: 'gold'
         });
       }
-    } else if (pattern < 0.78) {
-      // Jump arc of 3 coins
-      const offsets = [0, -45, 0];
-      for (let i = 0; i < 3; i++) {
+    } else if (pattern < 0.84) {
+      // Jump arc of 2 coins
+      const offsets = [0, -40];
+      for (let i = 0; i < 2; i++) {
         this.coins.push({
-          x: startX + i * 44,
-          y: groundY - 85 + offsets[i],
+          x: startX + i * 48,
+          y: groundY - 82 + offsets[i],
           radius: 14,
           value: 1,
           kind: 'gold'
         });
       }
-    } else if (pattern < 0.93) {
-      // Rare high diamond coin (+4)
+    } else if (pattern < 0.95) {
+      // Rare high diamond coin (+2)
       this.coins.push({
         x: startX,
         y: groundY - 125,
         radius: 16,
-        value: 4,
+        value: 2,
         kind: 'gem'
       });
     } else {
-      // Super rare Golden Bonus Chest (+8)
+      // Super rare Golden Bonus Chest (+4)
       this.coins.push({
         x: startX,
         y: groundY - 95,
         radius: 18,
-        value: 8,
+        value: 4,
         kind: 'chest'
       });
     }

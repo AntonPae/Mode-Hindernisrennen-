@@ -1646,11 +1646,11 @@ export class RunnerEngine {
     this.isRunning = false;
     this.qte.hideOverlay();
 
-    // Distance bonus (+1 per 50m) + Highscore bonus (+10) + Home pocket bonus (max 5)
-    const distanceBonusCoins = Math.floor(this.score / 50);
-    const isNewHighscore = this.score > this.highScore && this.score >= 30;
-    const highscoreBonus = isNewHighscore ? 10 : 0;
-    const homeBonus = this.score >= 20 ? HomeManager.getRunPocketMoneyBonus() : 0;
+    // Distance bonus (+1 per 120m) + Highscore bonus (+3) + Home pocket bonus (max 2)
+    const distanceBonusCoins = Math.floor(this.score / 120);
+    const isNewHighscore = this.score > this.highScore && this.score >= 40;
+    const highscoreBonus = isNewHighscore ? 3 : 0;
+    const homeBonus = this.score >= 30 ? HomeManager.getRunPocketMoneyBonus() : 0;
 
     const prog = ShopManager.recordProgress(this.score, 0);
     EarnMoneyManager.recordEvent({
@@ -1695,7 +1695,7 @@ export class RunnerEngine {
       if (highscoreBonus > 0) notes.push(`+${highscoreBonus} 🪙 Rekord!`);
       if (homeBonus > 0) notes.push(`+${homeBonus} 🪙 Haus & Tiere`);
       if (prog.levelUpBonus > 0) notes.push(`+${prog.levelUpBonus} 🪙 Level Up!`);
-      if (this.score >= 40) notes.push('+1 🎡 Glücksrad-Ticket');
+      if (this.score >= 120) notes.push('+1 🎡 Glücksrad-Ticket');
       this.gameoverBonusBreakdownEl.textContent = notes.join(' • ');
     }
 

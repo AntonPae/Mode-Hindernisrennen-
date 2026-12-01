@@ -2,6 +2,7 @@ import { PlayerConfig } from '../editor/characterData.js';
 import { renderCharacter } from '../editor/characterRenderer.js';
 import { ShopManager } from '../editor/shopData.js';
 import { BankManager } from '../economy/bankData.js';
+import { HighscoreManager } from '../game/highscoreData.js';
 import { PetFollowerController } from '../home/petCompanion.js';
 import { drawCanvasSpeechBubble } from '../social/canvasSpeech.js';
 import { askPersonAI } from '../social/socialData.js';
@@ -51,6 +52,12 @@ export function setupBankScreen(stateManager) {
   const bankResetConfirmBox = document.getElementById('bankResetConfirmBox');
   const bankResetConfirmYesBtn = document.getElementById('bankResetConfirmYesBtn');
   const bankResetConfirmNoBtn = document.getElementById('bankResetConfirmNoBtn');
+
+  const bankAccountNameInput = document.getElementById('bankAccountNameInput');
+  const bankSaveAccountNameBtn = document.getElementById('bankSaveAccountNameBtn');
+  const bankExportAccountBtn = document.getElementById('bankExportAccountBtn');
+  const bankImportAccountBtn = document.getElementById('bankImportAccountBtn');
+  const bankImportFileInput = document.getElementById('bankImportFileInput');
 
   const walkLeftBtn = document.getElementById('bankWalkLeftBtn');
   const walkRightBtn = document.getElementById('bankWalkRightBtn');
@@ -130,6 +137,10 @@ export function setupBankScreen(stateManager) {
   function refreshUI() {
     const bankBal = BankManager.getBalance();
     const walletCoins = ShopManager.getCoins();
+    const accMeta = BankManager.getAccountMeta();
+    if (bankAccountNameInput && document.activeElement !== bankAccountNameInput) {
+      bankAccountNameInput.value = accMeta.name;
+    }
     if (bankCoinsWalletEl) bankCoinsWalletEl.textContent = walletCoins;
     if (bankBalanceHeaderEl) bankBalanceHeaderEl.textContent = bankBal;
     if (bankCardBalanceEl) bankCardBalanceEl.textContent = bankBal;
@@ -248,15 +259,84 @@ export function setupBankScreen(stateManager) {
       bankResetTriggerBtn.classList.remove('hidden');
     });
   }
+  if (bankSaveAccountNameBtn && bankAccountNameInput) {
+    bankSaveAccountNameBtn.addEventListener('click', () => {
+      const meta = BankManager.setAccountName(bankAccountNameInput.value);
+      HighscoreManager.setRunnerName(meta.name);
+      bankAccountNameInput.value = meta.name;
+      bankerBubble = `Konto gespeichert für ${meta.name}!`;
+      bankerBubbleTimer = 130;
+      showToast(`✅ Konto-Name „${meta.name}“ gespeichert!`, 'success');
+    });
+  }
+
+  if (bankExportAccountBtn) {
+    bankExportAccountBtn.addEventListener('click', () => {
+      if (bankAccountNameInput && bankAccountNameInput.value.trim()) {
+        BankManager.setAccountName(bankAccountNameInput.value);
+      }
+      const backup = BankManager.exportAccountBackup();
+      const safeSlug = (backup.accountName || 'spieler').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'spieler';
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `traumstadt-konto-${safeSlug}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      bankerBubble = 'Deine Konto-Datei wurde gespeichert! Bewahre sie gut auf.';
+      bankerBubbleTimer = 150;
+      showToast('💾 Konto-Datei heruntergeladen! So kannst du deinen Spielstand jederzeit wieder laden.', 'success');
+    });
+  }
+
+  if (bankImportAccountBtn && bankImportFileInput) {
+    bankImportAccountBtn.addEventListener('click', () => {
+      bankImportFileInput.value = '';
+      bankImportFileInput.click();
+    });
+
+    bankImportFileInput.addEventListener('change', () => {
+      const file = bankImportFileInput.files?.[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) {
+        showToast('Diese Datei ist zu groß für eine Konto-Sicherung.', 'warn');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = BankManager.importAccountBackup(String(reader.result || ''));
+        if (!res.ok) {
+          showToast('❌ Ungültige Konto-Datei! Bitte wähle eine gespeicherte Traumstadt-Konto-Datei.', 'warn');
+          return;
+        }
+        ShopManager.loadPlayerConfig(PlayerConfig);
+        window.dispatchEvent(new CustomEvent('runner:pets-updated'));
+        window.dispatchEvent(new CustomEvent('runner:transport-updated'));
+        window.dispatchEvent(new CustomEvent('runner:social-updated'));
+        window.dispatchEvent(new CustomEvent('runner:mailbox-updated'));
+        window.dispatchEvent(new CustomEvent('runner:roommate-updated'));
+        window.dispatchEvent(new CustomEvent('runner:store-rotated'));
+        refreshUI();
+        bankerBubble = `Willkommen zurück, ${res.accountName}! Konto geladen!`;
+        bankerBubbleTimer = 160;
+        showToast(`📂 Konto „${res.accountName}“ erfolgreich wiederhergestellt!`, 'success');
+      };
+      reader.readAsText(file);
+    });
+  }
+
   if (bankResetConfirmYesBtn && bankResetConfirmBox && bankResetTriggerBtn) {
     bankResetConfirmYesBtn.addEventListener('click', () => {
-      BankManager.resetMoneyForChallenge(25, 0);
+      BankManager.resetMoneyForChallenge(15, 0);
       bankResetConfirmBox.classList.add('hidden');
       bankResetTriggerBtn.classList.remove('hidden');
-      bankerBubble = 'Neustart aktiviert! Starte mit 25 🪙 Bargeld!';
+      bankerBubble = 'Neustart aktiviert! Starte mit 15 🪙 Bargeld!';
       bankerBubbleTimer = 150;
       refreshUI();
-      showToast('🔄 Zurückgesetzt! Du startest jetzt spannend mit 25 🪙 Bargeld & 0 🪙 auf der Bank.', 'success');
+      showToast('🔄 Zurückgesetzt! Du startest jetzt spannend mit 15 🪙 Bargeld & 0 🪙 auf der Bank.', 'success');
     });
   }
 

@@ -228,12 +228,12 @@ function getDefaultHomeState() {
       supplies: []
     },
     inventory: {
-      food: 3,
-      petFood: 3,
-      fridgeSnacks: 2,
-      drinks: 3,
-      medicine: 2,
-      petMedicine: 2
+      food: 2,
+      petFood: 2,
+      fridgeSnacks: 1,
+      drinks: 2,
+      medicine: 1,
+      petMedicine: 1
     },
     needs: {
       cleanliness: 75,
@@ -582,8 +582,8 @@ export const HomeManager = {
     if (state.lastDailyBonusDate !== today) {
       state.lastDailyBonusDate = today;
       this.saveState(state);
-      BankManager.depositEarned(5, '🏡 Tages-Besuchsbonus');
-      return 5;
+      BankManager.depositEarned(2, '🏡 Tages-Besuchsbonus');
+      return 2;
     }
     return 0;
   },
@@ -597,12 +597,11 @@ export const HomeManager = {
 
   getRunPocketMoneyBonus() {
     const state = this.getState();
-    let bonus = Math.min(2, state.owned.pets?.length || 0);
-    if (this.hasItem('decor', 'trophy_shelf')) bonus += 1;
-    if (this.hasItem('supplies', 'robot_helper')) bonus += 1;
-    if (this.hasItem('garden', 'greenhouse')) bonus += 1;
-    if (this.hasItem('pets', 'phoenix')) bonus += 1;
-    return Math.min(5, bonus);
+    let bonus = (state.owned.pets?.length || 0) > 0 ? 1 : 0;
+    if (this.hasItem('decor', 'trophy_shelf') || this.hasItem('supplies', 'robot_helper') || this.hasItem('garden', 'greenhouse') || this.hasItem('pets', 'phoenix')) {
+      bonus += 1;
+    }
+    return Math.min(2, bonus);
   },
 
   buyItem(category, itemId) {
@@ -826,7 +825,7 @@ export const HomeManager = {
     state.needs.energy = Math.min(100, (state.needs.energy ?? 80) + 22);
     state.needs.hunger = Math.min(100, (state.needs.hunger ?? 70) + 10);
     this.saveState(state);
-    const bonusCoins = 3;
+    const bonusCoins = 1;
     BankManager.depositEarned(bonusCoins, '🍵 Gesundheitspflege');
     EarnMoneyManager.recordEvent({ care: 1 });
     return { ok: true, bonusCoins, remaining: state.inventory.medicine, state };
@@ -849,7 +848,7 @@ export const HomeManager = {
     state.needs.petCare = Math.min(100, (state.needs.petCare ?? 80) + 24);
     state.needs.petEnergy = Math.min(100, (state.needs.petEnergy ?? 80) + 18);
     this.saveState(state);
-    const bonusCoins = 4;
+    const bonusCoins = 1;
     BankManager.depositEarned(bonusCoins, '💊 Tierpflege');
     ShopManager.recordProgress(0, 1);
     EarnMoneyManager.recordEvent({ care: 1 });
@@ -897,7 +896,7 @@ export const HomeManager = {
     const hasKitchen = this.hasItem('expansions', 'kitchen');
     const hasBbq = this.hasItem('garden', 'bbq');
     const heal = hasKitchen ? 45 : 30;
-    const bonusCoins = 2 + (hasKitchen ? 1 : 0) + (hasBbq ? 2 : 0);
+    const bonusCoins = 1 + (hasKitchen && hasBbq ? 1 : 0);
     state.needs.hunger = Math.min(100, state.needs.hunger + heal);
     state.needs.cleanliness = Math.max(10, state.needs.cleanliness - 5);
     this.saveState(state);
@@ -915,7 +914,7 @@ export const HomeManager = {
     const hasVacuum = this.hasItem('supplies', 'vacuum');
     const hasRobot = this.hasItem('supplies', 'robot_helper');
     const boost = hasVacuum ? 50 : 32;
-    const bonusCoins = 2 + (hasVacuum ? 1 : 0) + (hasRobot ? 1 : 0);
+    const bonusCoins = 1 + (hasVacuum || hasRobot ? 1 : 0);
     state.needs.cleanliness = Math.min(100, state.needs.cleanliness + boost);
     this.saveState(state);
     BankManager.depositEarned(bonusCoins, '🧹 Hausputz');
@@ -936,7 +935,7 @@ export const HomeManager = {
     const hasBowl = this.hasItem('petItems', 'bowl');
     const hasFountain = this.hasItem('petItems', 'water_fountain');
     const boost = hasBowl ? 50 : 35;
-    const bonusCoins = 2 + (hasFountain ? 1 : 0);
+    const bonusCoins = 1 + (hasFountain ? 1 : 0);
     state.needs.petCare = Math.min(100, state.needs.petCare + boost);
     this.saveState(state);
     BankManager.depositEarned(bonusCoins, '🦴 Tierfütterung');
@@ -960,11 +959,10 @@ export const HomeManager = {
   waterOrHarvestGarden() {
     const state = this.getState();
     if (state.needs.gardenGrowth >= 100) {
-      let reward = 5;
-      if (this.hasItem('garden', 'veggies')) reward += 3;
-      if (this.hasItem('garden', 'apple_tree')) reward += 3;
-      if (this.hasItem('garden', 'pond')) reward += 2;
-      if (this.hasItem('garden', 'greenhouse')) reward += 4;
+      let reward = 2;
+      if (this.hasItem('garden', 'veggies')) reward += 1;
+      if (this.hasItem('garden', 'apple_tree')) reward += 1;
+      if (this.hasItem('garden', 'greenhouse')) reward += 1;
       state.needs.gardenGrowth = 10;
       this.saveState(state);
       BankManager.depositEarned(reward, '🍎 Garten-Ernte');

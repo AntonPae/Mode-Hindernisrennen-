@@ -2,19 +2,19 @@ import { ShopManager } from '../editor/shopData.js';
 import { BankManager } from './bankData.js';
 
 const EARN_KEY = 'runner_earn_state';
-const WHEEL_REGEN_MS = 120000; // 2 minutes for passive ticket regen
-const QUIZ_REGEN_MS = 45000;   // 45 seconds per quiz energy
-const TREASURE_COOLDOWN_MS = 45000; // 45 seconds cooldown (or instant reset on run end)
+const WHEEL_REGEN_MS = 300000; // 5 minutes for passive ticket regen
+const QUIZ_REGEN_MS = 90000;   // 90 seconds per quiz energy
+const TREASURE_COOLDOWN_MS = 90000; // 90 seconds cooldown
 
 export const WHEEL_SEGMENTS = [
-  { label: '+5 🪙', coins: 5, color: '#38bdf8', textColor: '#ffffff' },
-  { label: '+10 🪙', coins: 10, color: '#34d399', textColor: '#581c87' },
-  { label: '+6 🪙 + 🥘', coins: 6, supply: 'food', supplyLabel: '1x Koch-Zutaten', color: '#fbbf24', textColor: '#581c87' },
-  { label: '+15 🪙', coins: 15, color: '#a855f7', textColor: '#ffffff' },
-  { label: '+4 🪙', coins: 4, color: '#f472b6', textColor: '#ffffff' },
-  { label: '+12 🪙', coins: 12, color: '#ec4899', textColor: '#ffffff' },
-  { label: '+6 🪙 + 🦴', coins: 6, supply: 'petFood', supplyLabel: '1x Tierfutter', color: '#22d3ee', textColor: '#581c87' },
-  { label: '25 🪙!', coins: 25, jackpot: true, color: '#fde047', textColor: '#701a75' }
+  { label: '+1 🪙', coins: 1, color: '#38bdf8', textColor: '#ffffff' },
+  { label: '+3 🪙', coins: 3, color: '#34d399', textColor: '#581c87' },
+  { label: '+2 🪙 + 🥘', coins: 2, supply: 'food', supplyLabel: '1x Koch-Zutaten', color: '#fbbf24', textColor: '#581c87' },
+  { label: '+4 🪙', coins: 4, color: '#a855f7', textColor: '#ffffff' },
+  { label: '+1 🪙', coins: 1, color: '#f472b6', textColor: '#ffffff' },
+  { label: '+3 🪙', coins: 3, color: '#ec4899', textColor: '#ffffff' },
+  { label: '+2 🪙 + 🦴', coins: 2, supply: 'petFood', supplyLabel: '1x Tierfutter', color: '#22d3ee', textColor: '#581c87' },
+  { label: '8 🪙!', coins: 8, jackpot: true, color: '#fde047', textColor: '#701a75' }
 ];
 
 export const MISSION_DEFS = [
@@ -22,60 +22,60 @@ export const MISSION_DEFS = [
     id: 'run_meters',
     title: 'Lauf-Champion',
     icon: '🏃',
-    baseTarget: 250,
-    stepTarget: 175,
-    baseReward: 12,
-    stepReward: 5,
+    baseTarget: 400,
+    stepTarget: 250,
+    baseReward: 5,
+    stepReward: 2,
     describe: (target) => `Laufe insgesamt ${target} m im Rennen`
   },
   {
     id: 'solve_riddles',
     title: 'Rätsel-Fuchs',
     icon: '🧩',
-    baseTarget: 3,
-    stepTarget: 2,
-    baseReward: 14,
-    stepReward: 5,
+    baseTarget: 4,
+    stepTarget: 3,
+    baseReward: 5,
+    stepReward: 2,
     describe: (target) => `Löse ${target} Rätsel (im Lauf oder Blitz-Quiz)`
   },
   {
     id: 'collect_coins',
     title: 'Münzsammler',
     icon: '🪙',
-    baseTarget: 35,
-    stepTarget: 25,
-    baseReward: 12,
-    stepReward: 5,
+    baseTarget: 45,
+    stepTarget: 30,
+    baseReward: 5,
+    stepReward: 2,
     describe: (target) => `Sammle ${target} 🪙 auf der Laufstrecke`
   },
   {
     id: 'home_care',
     title: 'Haus- & Tierfreund',
     icon: '🏡',
-    baseTarget: 4,
-    stepTarget: 2,
-    baseReward: 12,
-    stepReward: 5,
+    baseTarget: 6,
+    stepTarget: 3,
+    baseReward: 4,
+    stepReward: 2,
     describe: (target) => `Erledige ${target} Pflege-Aktionen in Haus & Garten`
   },
   {
     id: 'serve_icecream',
     title: 'Café- & Eis-Profi',
     icon: '🍽️',
-    baseTarget: 3,
-    stepTarget: 2,
-    baseReward: 15,
-    stepReward: 6,
+    baseTarget: 5,
+    stepTarget: 3,
+    baseReward: 6,
+    stepReward: 2,
     describe: (target) => `Bediene ${target} Tische in Café & Eisdiele`
   },
   {
     id: 'pet_sitter',
     title: 'Nachbar-Tiersitter',
     icon: '🐕',
-    baseTarget: 3,
-    stepTarget: 2,
-    baseReward: 15,
-    stepReward: 6,
+    baseTarget: 5,
+    stepTarget: 3,
+    baseReward: 6,
+    stepReward: 2,
     describe: (target) => `Passe auf ${target} Hunde & Tiere bei den Nachbarn auf`
   }
 ];
@@ -87,9 +87,9 @@ function getDefaultEarnState() {
     missions[m.id] = { progress: 0, tier: 1 };
   });
   return {
-    wheelTickets: 2,
+    wheelTickets: 1,
     lastWheelRegen: now,
-    quizEnergy: 3,
+    quizEnergy: 2,
     lastQuizRegen: now,
     quizStreak: 0,
     treasureNextAt: 0,
@@ -124,12 +124,12 @@ export const EarnMoneyManager = {
     const now = Date.now();
     let dirty = false;
 
-    // Passive wheel ticket regen up to 2 tickets
-    if (state.wheelTickets < 2) {
+    // Passive wheel ticket regen up to 1 ticket
+    if (state.wheelTickets < 1) {
       const elapsed = now - state.lastWheelRegen;
       if (elapsed >= WHEEL_REGEN_MS) {
         const gained = Math.floor(elapsed / WHEEL_REGEN_MS);
-        state.wheelTickets = Math.min(2, state.wheelTickets + gained);
+        state.wheelTickets = Math.min(1, state.wheelTickets + gained);
         state.lastWheelRegen = now;
         dirty = true;
       }
@@ -137,12 +137,12 @@ export const EarnMoneyManager = {
       state.lastWheelRegen = now;
     }
 
-    // Passive quiz energy regen up to 3
-    if (state.quizEnergy < 3) {
+    // Passive quiz energy regen up to 2
+    if (state.quizEnergy < 2) {
       const elapsed = now - state.lastQuizRegen;
       if (elapsed >= QUIZ_REGEN_MS) {
         const gained = Math.floor(elapsed / QUIZ_REGEN_MS);
-        state.quizEnergy = Math.min(3, state.quizEnergy + gained);
+        state.quizEnergy = Math.min(2, state.quizEnergy + gained);
         state.lastQuizRegen = now;
         dirty = true;
       }
@@ -186,13 +186,13 @@ export const EarnMoneyManager = {
       state.missions.pet_sitter.progress += petsit;
     }
 
-    // Finishing a run refreshes quiz & treasure hunt and grants a wheel ticket if >= 40m
+    // Finishing a run refreshes quiz & treasure hunt and grants a wheel ticket if >= 120m
     if (runFinished) {
-      state.quizEnergy = 3;
+      state.quizEnergy = Math.max(state.quizEnergy || 0, 2);
       state.lastQuizRegen = Date.now();
       state.treasureNextAt = 0;
-      if (meters >= 40) {
-        state.wheelTickets = Math.min(5, state.wheelTickets + 1);
+      if (meters >= 120) {
+        state.wheelTickets = Math.min(3, state.wheelTickets + 1);
       }
     }
 
@@ -294,7 +294,7 @@ export const EarnMoneyManager = {
     }
 
     state.quizEnergy -= 1;
-    if (state.quizEnergy < 3) {
+    if (state.quizEnergy < 2) {
       state.lastQuizRegen = Date.now();
     }
 
@@ -302,10 +302,10 @@ export const EarnMoneyManager = {
     let streakBonus = 0;
 
     if (isCorrect) {
-      coinsEarned = 6;
+      coinsEarned = 2;
       state.quizStreak = (state.quizStreak || 0) + 1;
       if (state.quizStreak % 3 === 0) {
-        streakBonus = 4;
+        streakBonus = 1;
       }
       if (state.missions.solve_riddles) {
         state.missions.solve_riddles.progress += 1;

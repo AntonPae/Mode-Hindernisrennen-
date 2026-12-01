@@ -13,7 +13,7 @@ export const NEW_ACQUAINTANCES = [
     role: 'Tierfotografin',
     jobTitle: 'Tierfotografin',
     jobPlace: 'Promenade & Tierhandlung',
-    jobCoins: 7,
+    jobCoins: 3,
     hobby: 'Fotos von Hunden, Katzen & Sonnenuntergängen machen',
     favoriteFood: 'Pistazien-Eis 🍨',
     townX: 2475,
@@ -41,7 +41,7 @@ export const NEW_ACQUAINTANCES = [
     role: 'Gärtner & Skater',
     jobTitle: 'Gärtner & Skater-Coach',
     jobPlace: 'Park & Supermarkt',
-    jobCoins: 7,
+    jobCoins: 3,
     hobby: 'Obstbäume pflegen & auf dem Board durch den Park rollen',
     favoriteFood: 'Frische Äpfel & Herzwaffeln 🧇',
     townX: 1515,
@@ -69,7 +69,7 @@ export const NEW_ACQUAINTANCES = [
     role: 'Malerin & Buchfreundin',
     jobTitle: 'Malerin im Traum-Café',
     jobPlace: 'Traum-Café & Atelier',
-    jobCoins: 8,
+    jobCoins: 4,
     hobby: 'Aquarell-Bilder malen & gemütlich im Café lesen',
     favoriteFood: 'Erdbeer-Shake & Kakao ☕',
     townX: 3410,
@@ -97,7 +97,7 @@ export const NEW_ACQUAINTANCES = [
     role: 'Musiker & Hobbykoch',
     jobTitle: 'Musiker & Café-Koch',
     jobPlace: 'Traum-Café',
-    jobCoins: 8,
+    jobCoins: 4,
     hobby: 'Gitarre spielen & leckere Pfannkuchen backen',
     favoriteFood: 'Schoko-Waffeln & Kakao 🍫',
     townX: 2135,
@@ -338,7 +338,7 @@ export const SocialManager = {
     let bonusCoins = 0;
     if (!state.movedInRewarded[personId]) {
       state.movedInRewarded[personId] = true;
-      bonusCoins = 12;
+      bonusCoins = 4;
       BankManager.depositEarned(bonusCoins, `🏡 Einzugs-Bonus (${person.name})`);
       ShopManager.recordProgress(0, 1);
     }
@@ -353,7 +353,7 @@ export const SocialManager = {
       title: `Ich bin bei dir eingezogen! 🏡 – ${person.name}`,
       body: `Hurra! Hier ist ${person.name}! Ich habe meine Koffer gepackt und wohne jetzt mit dir zusammen in deinem Haus & Garten. Wir können zusammen am Tisch sitzen, plaudern, essen, trinken, schlafen und sogar ein eigenes WG-Zimmer einrichten!`,
       isInvitation: false,
-      rewardCoins: 8
+      rewardCoins: 3
     });
     window.dispatchEvent(new CustomEvent('runner:mailbox-updated'));
 
@@ -387,7 +387,7 @@ export const SocialManager = {
     let changed = false;
 
     if (life.activity === 'working' && life.activityEndsAt > 0 && now >= life.activityEndsAt) {
-      const earned = person.jobCoins || 8;
+      const earned = person.jobCoins || 3;
       life.activity = 'idle';
       life.activityStartedAt = 0;
       life.activityEndsAt = 0;
@@ -652,7 +652,7 @@ export const SocialManager = {
     const latest = this.getState();
     latest.roommateLife = life;
     this.saveState(latest);
-    const bonusCoins = 3;
+    const bonusCoins = 1;
     BankManager.depositEarned(bonusCoins, `🍵 Pflege-Dankeschön (${person.name})`);
     window.dispatchEvent(new CustomEvent('runner:roommate-life-updated', { detail: { life } }));
     return { ok: true, person, bonusCoins, remaining: homeState.inventory.medicine, life };
@@ -698,11 +698,11 @@ export const SocialManager = {
     let unlockedMail = false;
 
     if (prevStage === 0 && cur.stage >= 1) {
-      coinsEarned += 5;
+      coinsEarned += 2;
       unlockedMail = true;
     }
     if (prevStage < 3 && cur.stage === 3) {
-      coinsEarned += 10;
+      coinsEarned += 4;
     }
 
     if (coinsEarned > 0) {
@@ -723,7 +723,7 @@ export const SocialManager = {
         title: `Schön, dich kennengelernt zu haben! – ${person.name}`,
         body: `Hallo! Hier ist ${person.name} (${person.role}). Es war so schön, mit dir zu plaudern! Schreib mir gern jederzeit oder lad mich zu einem Ausflug ein!`,
         isInvitation: false,
-        rewardCoins: 6
+        rewardCoins: 2
       });
       window.dispatchEvent(new CustomEvent('runner:mailbox-updated'));
     }

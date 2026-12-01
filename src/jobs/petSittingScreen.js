@@ -10,11 +10,11 @@ import { drawCanvasSpeechBubble } from '../social/canvasSpeech.js';
 import { mountTalkPanel } from '../social/talkPanel.js';
 
 export const CARE_ACTIONS = [
-  { id: 'feed', icon: '🦴', label: 'Füttern', short: 'Futter 🦴', color: '#f59e0b', light: '#fef3c7', reward: 3 },
-  { id: 'water', icon: '💧', label: 'Wasser geben', short: 'Wasser 💧', color: '#0ea5e9', light: '#e0f2fe', reward: 2 },
-  { id: 'play', icon: '🎾', label: 'Ball spielen', short: 'Spielen 🎾', color: '#10b981', light: '#d1fae5', reward: 4 },
-  { id: 'brush', icon: '🤗', label: 'Streicheln & Bürsten', short: 'Kuscheln ❤️', color: '#ec4899', light: '#fce7f3', reward: 3 },
-  { id: 'walk', icon: '🐕', label: 'An die Leine & Gassi', short: 'Leine & Gassi 🐾', color: '#8b5cf6', light: '#ede9fe', reward: 5 }
+  { id: 'feed', icon: '🦴', label: 'Füttern', short: 'Futter 🦴', color: '#f59e0b', light: '#fef3c7', reward: 1 },
+  { id: 'water', icon: '💧', label: 'Wasser geben', short: 'Wasser 💧', color: '#0ea5e9', light: '#e0f2fe', reward: 1 },
+  { id: 'play', icon: '🎾', label: 'Ball spielen', short: 'Spielen 🎾', color: '#10b981', light: '#d1fae5', reward: 2 },
+  { id: 'brush', icon: '🤗', label: 'Streicheln & Bürsten', short: 'Kuscheln ❤️', color: '#ec4899', light: '#fce7f3', reward: 1 },
+  { id: 'walk', icon: '🐕', label: 'An die Leine & Gassi', short: 'Leine & Gassi 🐾', color: '#8b5cf6', light: '#ede9fe', reward: 2 }
 ];
 
 const CARE_BY_ID = Object.fromEntries(CARE_ACTIONS.map((a) => [a.id, a]));
@@ -107,13 +107,13 @@ export const NEIGHBOR_HOUSES = [
 ];
 
 const PET_CATALOG = [
-  { species: 'dog', name: 'Bello', badge: '🐕 Hund', body: '#d97706', accent: '#fde68a', ear: '#92400e', collar: '#ec4899', upfrontPay: 6 },
-  { species: 'dog', name: 'Flocke', badge: '🐩 Pudel', body: '#f8fafc', accent: '#ffffff', ear: '#cbd5e1', collar: '#8b5cf6', upfrontPay: 8 },
-  { species: 'dog', name: 'Keks', badge: '🐶 Dackel', body: '#9a3412', accent: '#fdba74', ear: '#451a03', collar: '#0ea5e9', upfrontPay: 6 },
-  { species: 'cat', name: 'Minka', badge: '🐱 Katze', body: '#f472b6', accent: '#fdf2f8', ear: '#be185d', collar: '#fde047', upfrontPay: 5 },
-  { species: 'bunny', name: 'Mümmel', badge: '🐰 Hase', body: '#e2e8f0', accent: '#ffffff', ear: '#f472b6', collar: '#10b981', upfrontPay: 5 },
-  { species: 'parrot', name: 'Sunny', badge: '🦜 Papagei', body: '#10b981', accent: '#fde047', ear: '#0284c7', collar: '#f43f5e', upfrontPay: 6 },
-  { species: 'turtle', name: 'Otto', badge: '🐢 Schildkröte', body: '#34d399', accent: '#a7f3d0', ear: '#047857', collar: '#f59e0b', upfrontPay: 5 }
+  { species: 'dog', name: 'Bello', badge: '🐕 Hund', body: '#d97706', accent: '#fde68a', ear: '#92400e', collar: '#ec4899', upfrontPay: 2 },
+  { species: 'dog', name: 'Flocke', badge: '🐩 Pudel', body: '#f8fafc', accent: '#ffffff', ear: '#cbd5e1', collar: '#8b5cf6', upfrontPay: 2 },
+  { species: 'dog', name: 'Keks', badge: '🐶 Dackel', body: '#9a3412', accent: '#fdba74', ear: '#451a03', collar: '#0ea5e9', upfrontPay: 2 },
+  { species: 'cat', name: 'Minka', badge: '🐱 Katze', body: '#f472b6', accent: '#fdf2f8', ear: '#be185d', collar: '#fde047', upfrontPay: 1 },
+  { species: 'bunny', name: 'Mümmel', badge: '🐰 Hase', body: '#e2e8f0', accent: '#ffffff', ear: '#f472b6', collar: '#10b981', upfrontPay: 1 },
+  { species: 'parrot', name: 'Sunny', badge: '🦜 Papagei', body: '#10b981', accent: '#fde047', ear: '#0284c7', collar: '#f43f5e', upfrontPay: 2 },
+  { species: 'turtle', name: 'Otto', badge: '🐢 Schildkröte', body: '#34d399', accent: '#a7f3d0', ear: '#047857', collar: '#f59e0b', upfrontPay: 1 }
 ];
 
 const WALK_GOAL_DISTANCE = 220;
@@ -713,8 +713,8 @@ export function setupPetSittingScreen(stateManager) {
         if (v.need === 'walk') {
           awardCareSuccess(v.houseIdx, 'walk');
         } else {
-          // Even if their top wish wasn't walk, walking them awards a happy walk bonus!
-          const bonus = 3;
+          // Even if their top wish wasn't walk, walking them awards a small walk bonus!
+          const bonus = 1;
           totalBonusCoins += bonus;
           shiftCoins += bonus;
           BankManager.depositEarned(bonus, '🐾 Gassi-Gehalt');
@@ -726,7 +726,7 @@ export function setupPetSittingScreen(stateManager) {
     });
 
     if (packBonus > 0) {
-      const scaledPackBonus = Math.max(2, Math.round(packBonus * 0.4));
+      const scaledPackBonus = Math.min(2, Math.max(1, Math.round(packBonus * 0.25)));
       totalBonusCoins += scaledPackBonus;
       shiftCoins += scaledPackBonus;
       BankManager.depositEarned(scaledPackBonus, '🐕 Rudel-Gassi-Bonus');
@@ -1055,7 +1055,7 @@ export function setupPetSittingScreen(stateManager) {
     const house = NEIGHBOR_HOUSES[houseIdx];
     if (!visit) return;
     const act = CARE_BY_ID[actionId];
-    const baseReward = act ? act.reward : 3;
+    const baseReward = act ? act.reward : 1;
 
     visit.happiness += 1;
     let totalEarned = baseReward;
@@ -1063,7 +1063,7 @@ export function setupPetSittingScreen(stateManager) {
 
     if (visit.happiness >= visit.tasksGoal) {
       finishedVisit = true;
-      totalEarned += 4;
+      totalEarned += 1;
       visit.state = 'happy_leaving';
       visit.onLeash = false;
       visit.happyTimer = 105;

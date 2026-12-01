@@ -565,12 +565,13 @@ export function setupIceCreamScreen(stateManager) {
       return;
     }
 
-    // Success!
+    // Success! Realistic tight wage per served table
     const itemsSum = customer.order.reduce((acc, id) => acc + (MENU_BY_ID[id]?.price || 4), 0);
-    const tipBonus = customer.patience >= 55 ? 2 : customer.patience >= 25 ? 1 : 0;
+    const baseWage = Math.max(1, Math.round(itemsSum * 0.25));
+    const tipBonus = customer.patience >= 55 ? 1 : 0;
     streak += 1;
-    const streakBonus = streak >= 3 ? 2 : 0;
-    const totalEarned = itemsSum + tipBonus + streakBonus;
+    const streakBonus = streak >= 3 ? 1 : 0;
+    const totalEarned = baseWage + tipBonus + streakBonus;
 
     customer.state = 'eating_leaving';
     customer.happyTimer = 95;

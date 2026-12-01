@@ -187,8 +187,8 @@ export const ShopManager = {
   getCoins() {
     const raw = localStorage.getItem(COINS_KEY);
     if (raw === null) {
-      localStorage.setItem(COINS_KEY, '20');
-      return 20;
+      localStorage.setItem(COINS_KEY, '10');
+      return 10;
     }
     const parsed = parseInt(raw, 10);
     return Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
@@ -355,13 +355,13 @@ export const ShopManager = {
     stats.totalMeters += metersAdded;
     stats.riddlesSolved += riddlesAdded;
 
-    // Level up every 600 total meters or 8 points/riddles
-    const newLevel = 1 + Math.floor((stats.totalMeters / 600) + (stats.riddlesSolved / 8));
+    // Level up every 1200 total meters or 16 actions/riddles
+    const newLevel = 1 + Math.floor((stats.totalMeters / 1200) + (stats.riddlesSolved / 16));
     let levelUpBonus = 0;
     const previousLevel = stats.level;
     if (newLevel > stats.level) {
       const gainedLevels = newLevel - stats.level;
-      levelUpBonus = gainedLevels * 10;
+      levelUpBonus = gainedLevels * 4;
       stats.level = newLevel;
       if (levelUpPayoutHandler) {
         levelUpPayoutHandler(levelUpBonus, stats.level);

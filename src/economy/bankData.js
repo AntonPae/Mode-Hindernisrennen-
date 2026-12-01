@@ -1,6 +1,7 @@
 import { ShopManager } from '../editor/shopData.js';
 
 const BANK_KEY = 'runner_bank_state';
+const ACCOUNT_META_KEY = 'runner_account_meta';
 
 function notifyBankAndCoins() {
   if (typeof window !== 'undefined') {
@@ -11,36 +12,26 @@ function notifyBankAndCoins() {
 
 function createMigratedState() {
   const legacyCoins = ShopManager.getCoins();
-  let startBank = 30;
+  let startBank = 10;
   const transactions = [];
 
-  if (legacyCoins > 80) {
-    // Rebalance bloated legacy wallets so saving up feels exciting again
-    ShopManager.setCoins(25);
-    startBank = Math.min(120, Math.max(40, Math.round(legacyCoins * 0.04)));
+  if (legacyCoins > 25) {
+    // Tighten bloated legacy wallets so money stays genuinely scarce
+    ShopManager.setCoins(15);
+    startBank = Math.min(25, Math.max(10, Math.round(legacyCoins * 0.03)));
     transactions.push({
       id: `tx_${Date.now()}`,
       kind: 'in',
-      label: '⚖️ Konto-Ausgleich (Sparen macht wieder Spaß!)',
-      amount: startBank,
-      at: Date.now()
-    });
-  } else if (legacyCoins > 25) {
-    const movedToBank = legacyCoins - 25;
-    ShopManager.setCoins(25);
-    startBank = 20 + movedToBank;
-    transactions.push({
-      id: `tx_${Date.now()}`,
-      kind: 'in',
-      label: '🏦 Start-Sparguthaben',
+      label: '⚖️ Knappes-Geld-Ausgleich (Sparen zählt!)',
       amount: startBank,
       at: Date.now()
     });
   } else {
+    ShopManager.setCoins(Math.min(10, legacyCoins));
     transactions.push({
       id: `tx_${Date.now()}`,
       kind: 'in',
-      label: '🏦 Willkommens-Konto',
+      label: '🏦 Start-Sparkonto',
       amount: startBank,
       at: Date.now()
     });
@@ -49,7 +40,8 @@ function createMigratedState() {
   return {
     bankBalance: startBank,
     transactions,
-    rebalancedV1: true
+    rebalancedV1: true,
+    rebalancedV2: true
   };
 }
 
@@ -59,12 +51,38 @@ export const BankManager = {
       const raw = localStorage.getItem(BANK_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.rebalancedV1) {
+        if (parsed && parsed.rebalancedV2) {
           return {
             bankBalance: Math.max(0, Math.floor(parsed.bankBalance || 0)),
             transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
-            rebalancedV1: true
+            rebalancedV1: true,
+            rebalancedV2: true
           };
+        }
+        if (parsed && parsed.rebalancedV1) {
+          const oldBank = Math.max(0, Math.floor(parsed.bankBalance || 0));
+          const oldWallet = ShopManager.getCoins();
+          const txs = Array.isArray(parsed.transactions) ? [...parsed.transactions] : [];
+          let nextBank = oldBank;
+          if (oldWallet + oldBank > 45) {
+            ShopManager.setCoins(Math.min(oldWallet, 15));
+            nextBank = Math.min(25, Math.max(8, Math.round(oldBank * 0.04)));
+            txs.unshift({
+              id: `tx_${Date.now()}`,
+              kind: 'reset',
+              label: '⚖️ Knappes-Geld-Update (Sparen zählt!)',
+              amount: nextBank,
+              at: Date.now()
+            });
+          }
+          const upgraded = {
+            bankBalance: nextBank,
+            transactions: txs,
+            rebalancedV1: true,
+            rebalancedV2: true
+          };
+          this.saveState(upgraded);
+          return upgraded;
         }
       }
     } catch {
@@ -81,7 +99,8 @@ export const BankManager = {
       const trimmed = {
         bankBalance: Math.max(0, Math.floor(state.bankBalance || 0)),
         transactions: Array.isArray(state.transactions) ? state.transactions.slice(0, 24) : [],
-        rebalancedV1: true
+        rebalancedV1: true,
+        rebalancedV2: true
       };
       localStorage.setItem(BANK_KEY, JSON.stringify(trimmed));
     } catch {
@@ -157,7 +176,7 @@ export const BankManager = {
     return { ok: true, amount: req, bankBalance: state.bankBalance, wallet: newWallet };
   },
 
-  resetMoneyForChallenge(walletAmount = 25, bankAmount = 0) {
+  resetMoneyForChallenge(walletAmount = 15, bankAmount = 0) {
     const safeWallet = Math.max(0, Math.floor(walletAmount));
     const safeBank = Math.max(0, Math.floor(bankAmount));
     ShopManager.setCoins(safeWallet);
@@ -172,11 +191,112 @@ export const BankManager = {
           at: Date.now()
         }
       ],
-      rebalancedV1: true
+      rebalancedV1: true,
+      rebalancedV2: true
     };
     this.saveState(state);
     notifyBankAndCoins();
     return { ok: true, wallet: safeWallet, bankBalance: safeBank };
+  },
+
+  getAccountMeta() {
+    try {
+      const raw = localStorage.getItem(ACCOUNT_META_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim().slice(0, 24) : 'Spieler-Konto',
+            createdAt: parsed.createdAt || Date.now(),
+            lastBackupAt: parsed.lastBackupAt || 0
+          };
+        }
+      }
+    } catch {
+      // fall through
+    }
+    return { name: 'Spieler-Konto', createdAt: Date.now(), lastBackupAt: 0 };
+  },
+
+  setAccountName(name) {
+    const clean = String(name || '').trim().slice(0, 24) || 'Spieler-Konto';
+    const meta = this.getAccountMeta();
+    meta.name = clean;
+    try {
+      localStorage.setItem(ACCOUNT_META_KEY, JSON.stringify(meta));
+    } catch {
+      // ignore storage errors
+    }
+    return meta;
+  },
+
+  exportAccountBackup() {
+    const meta = this.getAccountMeta();
+    meta.lastBackupAt = Date.now();
+    try {
+      localStorage.setItem(ACCOUNT_META_KEY, JSON.stringify(meta));
+    } catch {
+      // ignore storage errors
+    }
+
+    const data = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('runner_')) {
+        data[key] = localStorage.getItem(key);
+      }
+    }
+
+    return {
+      format: 'traumstadt-konto-v1',
+      accountName: meta.name,
+      exportedAt: new Date().toISOString(),
+      data
+    };
+  },
+
+  importAccountBackup(jsonText) {
+    let parsed;
+    try {
+      parsed = JSON.parse(jsonText);
+    } catch {
+      return { ok: false, reason: 'invalid_json' };
+    }
+
+    if (!parsed || typeof parsed !== 'object' || parsed.format !== 'traumstadt-konto-v1' || !parsed.data || typeof parsed.data !== 'object') {
+      return { ok: false, reason: 'invalid_format' };
+    }
+
+    const safeEntries = [];
+    for (const [key, value] of Object.entries(parsed.data)) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+      if (!key.startsWith('runner_') || key.length > 64) continue;
+      if (typeof value !== 'string' || value.length > 500000) continue;
+      safeEntries.push([key, value]);
+    }
+
+    if (safeEntries.length === 0) {
+      return { ok: false, reason: 'empty_backup' };
+    }
+
+    try {
+      const existingKeys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('runner_')) existingKeys.push(k);
+      }
+      existingKeys.forEach((k) => localStorage.removeItem(k));
+      safeEntries.forEach(([k, v]) => localStorage.setItem(k, v));
+    } catch {
+      return { ok: false, reason: 'storage_error' };
+    }
+
+    let finalMeta = this.getAccountMeta();
+    if (typeof parsed.accountName === 'string' && parsed.accountName.trim()) {
+      finalMeta = this.setAccountName(parsed.accountName);
+    }
+    notifyBankAndCoins();
+    return { ok: true, accountName: finalMeta.name, keysRestored: safeEntries.length };
   }
 };
 

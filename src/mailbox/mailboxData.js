@@ -501,8 +501,8 @@ export const MailboxManager = {
     let coinsEarned = 0;
     let levelUpBonus = 0;
     if (decision === 'accept') {
-      const goldBonus = HomeManager.hasItem('garden', 'gold_mailbox') ? 4 : 0;
-      coinsEarned = Math.max(5, Math.round((mail.rewardCoins || 16) * 0.5)) + goldBonus;
+      const goldBonus = HomeManager.hasItem('garden', 'gold_mailbox') ? 1 : 0;
+      coinsEarned = Math.max(2, Math.round((mail.rewardCoins || 10) * 0.15)) + goldBonus;
       mail.giftClaimed = true;
       BankManager.depositEarned(coinsEarned, '📬 Einladungs-Bonus');
       const prog = ShopManager.recordProgress(0, 1);
@@ -527,8 +527,8 @@ export const MailboxManager = {
     mail.read = true;
     mail.giftClaimed = true;
 
-    const goldBonus = HomeManager.hasItem('garden', 'gold_mailbox') ? 4 : 0;
-    const coinsEarned = Math.max(4, Math.round((mail.rewardCoins || 10) * 0.5)) + goldBonus;
+    const goldBonus = HomeManager.hasItem('garden', 'gold_mailbox') ? 1 : 0;
+    const coinsEarned = Math.max(2, Math.round((mail.rewardCoins || 8) * 0.15)) + goldBonus;
     if (coinsEarned > 0) {
       BankManager.depositEarned(coinsEarned, `💌 Geschenk: ${mail.senderName || 'Post'}`);
     }
@@ -712,7 +712,7 @@ export const MailboxManager = {
       }
       this.saveState(state);
     }
-    const coinsEarned = firstTime ? Math.max(8, Math.round(baseReward * 0.5)) : 5;
+    const coinsEarned = firstTime ? Math.max(3, Math.round(baseReward * 0.16)) : 2;
     BankManager.depositEarned(coinsEarned, '🎉 Event-Belohnung');
     const prog = ShopManager.recordProgress(0, firstTime ? 2 : 1);
     return {

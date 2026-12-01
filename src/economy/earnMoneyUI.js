@@ -291,7 +291,7 @@ export function setupEarnMoneyUI({ onCoinsChange } = {}) {
       <div class="wheel-section">
         <div class="wheel-info-row">
           <span class="earn-stat-pill">🎫 Dreh-Tickets: <strong id="wheelTicketsCount">${state.wheelTickets}</strong> / 5</span>
-          <span class="earn-hint-text">Jeder Lauf ab 40 m gibt +1 Ticket (oder alle 2 Min gratis!)</span>
+          <span class="earn-hint-text">Jeder Lauf ab 120 m gibt +1 Ticket (oder alle 5 Min gratis!)</span>
         </div>
         <div class="wheel-stage">
           <div class="wheel-pointer">▼</div>
@@ -314,7 +314,7 @@ export function setupEarnMoneyUI({ onCoinsChange } = {}) {
       if (isSpinning) return;
       const res = EarnMoneyManager.spinWheel();
       if (!res.ok) {
-        showToast('⏳ Keine Tickets mehr! Spiele ein Rennen (ab 40 m) für +1 Ticket.', 'warn');
+        showToast('⏳ Keine Tickets mehr! Spiele ein Rennen (ab 120 m) für +1 Ticket.', 'warn');
         return;
       }
 
@@ -432,11 +432,10 @@ export function setupEarnMoneyUI({ onCoinsChange } = {}) {
         if (!treasureActive || !board) return;
         const roll = Math.random();
         let item;
-        if (roll < 0.45) item = { icon: '🪙', value: 1, label: '+1' };
-        else if (roll < 0.68) item = { icon: '🍀', value: 2, label: '+2' };
-        else if (roll < 0.84) item = { icon: '💎', value: 3, label: '+3' };
-        else if (roll < 0.91) item = { icon: '💰', value: 5, label: '+5' };
-        else item = { icon: '🥾', value: -2, label: '-2', bad: true };
+        if (roll < 0.58) item = { icon: '🪙', value: 1, label: '+1' };
+        else if (roll < 0.80) item = { icon: '🍀', value: 2, label: '+2' };
+        else if (roll < 0.87) item = { icon: '💎', value: 3, label: '+3' };
+        else item = { icon: '🥾', value: -1, label: '-1', bad: true };
 
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -463,7 +462,7 @@ export function setupEarnMoneyUI({ onCoinsChange } = {}) {
       };
 
       spawnTarget();
-      treasureSpawnTimer = setInterval(spawnTarget, 480);
+      treasureSpawnTimer = setInterval(spawnTarget, 620);
 
       treasureTimer = setInterval(() => {
         treasureTimeLeft--;
@@ -507,7 +506,7 @@ export function setupEarnMoneyUI({ onCoinsChange } = {}) {
         </div>
         ${state.quizEnergy <= 0 && !quizAnswered ? `
           <div class="quiz-empty-box">
-            <p>⏳ Quiz-Energie wird aufgeladen (alle 45s +1) — oder starte kurz ein Rennen, um sofort voll aufzuladen!</p>
+            <p>⏳ Quiz-Energie wird aufgeladen (alle 90s +1) — oder starte kurz ein Rennen, um sofort voll aufzuladen!</p>
           </div>
         ` : `
           <div class="quiz-card">
@@ -573,7 +572,7 @@ export function setupEarnMoneyUI({ onCoinsChange } = {}) {
         if (nextBtn) {
           nextBtn.classList.remove('hidden');
           if (res.energyLeft <= 0) {
-            nextBtn.textContent = '⏳ Energie leer (45s warten oder Rennen starten)';
+            nextBtn.textContent = '⏳ Energie leer (90s warten oder Rennen starten)';
             nextBtn.disabled = true;
           }
         }

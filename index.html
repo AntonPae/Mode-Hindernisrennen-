@@ -263,7 +263,7 @@
               <h2 id="storeShelfTitle">🛍️ Regal im Laden</h2>
               <button type="button" id="storeRefreshDeliveryBtn" class="btn btn-small btn-earn" title="Frische Artikel aus dem Lager holen">🚚 Neue Lieferung</button>
             </div>
-            <span id="storeShelfHint">Tippe unten auf „🛒 In den Korb“ – das Produkt wandert sofort oben in deinen Korb!</span>
+            <span id="storeShelfHint">Tippe auf „🛒 In den Korb“ &amp; bezahle oben an der Kasse!</span>
           </div>
           <div id="storeAisleTabs" class="ice-station-tabs"></div>
           <div id="storeShelfItems" class="store-shelf-items"></div>
@@ -342,10 +342,24 @@
             </div>
           </div>
 
+          <div class="bank-account-box">
+            <h3>💾 Konto dauerhaft sichern &amp; laden</h3>
+            <p class="bank-account-hint">Dein Konto wird automatisch in diesem Browser gespeichert. Hier kannst du es zusätzlich als Datei sichern oder wieder laden.</p>
+            <div class="bank-custom-row">
+              <input type="text" id="bankAccountNameInput" maxlength="24" placeholder="Dein Konto-Name" class="bank-name-input" aria-label="Konto-Name" />
+              <button type="button" id="bankSaveAccountNameBtn" class="btn btn-small btn-secondary">✏️ Speichern</button>
+            </div>
+            <div class="bank-account-actions">
+              <button type="button" id="bankExportAccountBtn" class="btn btn-small btn-primary">💾 Konto-Datei speichern</button>
+              <button type="button" id="bankImportAccountBtn" class="btn btn-small btn-earn">📂 Konto-Datei laden</button>
+              <input type="file" id="bankImportFileInput" accept=".json,application/json" class="hidden" />
+            </div>
+          </div>
+
           <div class="bank-challenge-reset">
-            <button type="button" id="bankResetChallengeBtn" class="btn btn-small btn-secondary">🔄 Zu viel Geld? Auf 25 🪙 zurücksetzen</button>
+            <button type="button" id="bankResetChallengeBtn" class="btn btn-small btn-secondary">🔄 Zu viel Geld? Auf 15 🪙 zurücksetzen</button>
             <div id="bankResetConfirmBox" class="bank-reset-confirm hidden">
-              <span>Bargeld auf 25 🪙 &amp; Konto auf 0 🪙 setzen?</span>
+              <span>Bargeld auf 15 🪙 &amp; Konto auf 0 🪙 setzen?</span>
               <div class="bank-reset-actions">
                 <button type="button" id="bankResetConfirmYesBtn" class="btn btn-small btn-primary">✅ Ja, neu sparen!</button>
                 <button type="button" id="bankResetConfirmNoBtn" class="btn btn-small btn-secondary">Abbrechen</button>

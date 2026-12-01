@@ -359,8 +359,8 @@ const STORE_CONFIG = {
       y: 235,
       icon: '🏁',
       label: 'Spar-Bonus',
-      rewardCoins: 5,
-      rewardText: '🏁 +5 🪙 Spar-Zuschuss auf dein Traum-Bankkonto überwiesen!'
+      rewardCoins: 2,
+      rewardText: '🏁 +2 🪙 Spar-Zuschuss auf dein Traum-Bankkonto überwiesen!'
     },
     aisles: [
       {
@@ -488,6 +488,7 @@ function equipCharacterItem(category, id) {
 }
 
 export function setupStoreScreen(stateManager) {
+  const storeScreenEl = document.getElementById('store-screen');
   const canvas = document.getElementById('storeCanvas');
   const ctx = canvas ? canvas.getContext('2d') : null;
 
@@ -740,7 +741,7 @@ export function setupStoreScreen(stateManager) {
     if (basket.length === 0) {
       const empty = document.createElement('span');
       empty.className = 'store-basket-empty';
-      empty.textContent = 'Dein Einkaufskorb ist leer — tippe unten auf „🛒 In den Korb“!';
+      empty.textContent = 'Leer — tippe unten auf „🛒 In den Korb“!';
       basketSlotsEl.appendChild(empty);
     } else {
       basket.forEach((entry, idx) => {
@@ -942,6 +943,8 @@ export function setupStoreScreen(stateManager) {
     }, 850);
     if (window.innerWidth <= 960) {
       shelfItemsEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else if (storeScreenEl && storeScreenEl.scrollTop > 40) {
+      storeScreenEl.scrollTo({ top: 0, behavior: 'smooth' });
     }
     if (aisle && statusEl) {
       statusEl.textContent = `👀 Regal „${aisle.label}“ geöffnet — tippe rechts auf „🛒 In den Korb“!`;
@@ -1410,7 +1413,7 @@ export function setupStoreScreen(stateManager) {
     } else if (activeShopId === 'petshop') {
       HomeManager.addSupply('petFood', 1);
     } else if (activeShopId === 'vehicles') {
-      BankManager.depositEarned(store.freeSample.rewardCoins || 5, '🚗 Fahrzeug-Sparbonus');
+      BankManager.depositEarned(store.freeSample.rewardCoins || 2, '🚗 Fahrzeug-Sparbonus');
       updateHeaderStats();
     } else if (activeShopId === 'salon') {
       updateHeaderStats();
@@ -2581,6 +2584,8 @@ export function setupStoreScreen(stateManager) {
     renderAisleTabs();
     renderShelfInspector();
     talkPanel.refresh();
+    if (shelfItemsEl) shelfItemsEl.scrollTop = 0;
+    if (storeScreenEl) storeScreenEl.scrollTop = 0;
   }
 
   if (refreshDeliveryBtn) {
