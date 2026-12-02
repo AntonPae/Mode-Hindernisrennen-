@@ -8,7 +8,7 @@ import { SocialManager, askPersonAI, parsePetCommand } from '../social/socialDat
 import { drawCanvasSpeechBubble } from '../social/canvasSpeech.js';
 import { mountTalkPanel } from '../social/talkPanel.js';
 import { MailboxManager } from '../mailbox/mailboxData.js';
-import { PraktikumManager } from './praktikumData.js';
+import { createPraktikumController } from './praktikumUI.js';
 
 const STATION_META = {
   police: {
@@ -89,7 +89,6 @@ export function setupStationScreen(stateManager) {
   const toHomeBtn = document.getElementById('stationToHomeBtn');
 
   let activeMode = 'police'; // 'police' | 'fire'
-  let praktikumProgress = null; // { active: bool, doneSteps: Set }
   let jailSecondsLeft = 0;
   let jailInterval = null;
   let alarmRingTimer = 0;
@@ -167,115 +166,62 @@ export function setupStationScreen(stateManager) {
     player.pendingAction = cb;
   }
 
-  function startPraktikumAsk() {
-    const spec = PraktikumManager.getSpec(activeMode);
-    if (!spec) return;
-    const cd = PraktikumManager.getCooldownRemainingSec(activeMode);
-    if (cd > 0) {
-      officer.speechText = `Gerade war erst ein Praktikum — in ${cd}s wieder!`;
-      officer.speechTimer = 140;
-      showToast(`⏳ In ${cd} Sekunden kannst du wieder ein ${spec.placeLabel} machen!`, 'info');
-      renderPraktikumBox();
-      return;
-    }
-
-    praktikumProgress = { active: true, doneSteps: new Set() };
-    officer.speechText = spec.npcApprove;
-    officer.speechTimer = 185;
-    player.speechText = 'Darf ich hier ein Praktikum machen? 💼';
-    player.speechTimer = 135;
-    spawnFX(getMeta().accent, officer.x, officer.y - 36, 8);
-    if (statusEl) statusEl.textContent = `💼 Praktikum gestartet! Erledige rechts die 3 Aufgaben.`;
-    renderPraktikumBox();
-  }
-
-  function completePraktikumStep(stepId) {
-    const spec = PraktikumManager.getSpec(activeMode);
-    if (!spec || !praktikumProgress?.active) return;
-    const step = spec.steps.find((s) => s.id === stepId);
-    if (!step || praktikumProgress.doneSteps.has(stepId)) return;
-
-    const spotX = activeMode === 'police' ? 460 : 540;
-    navigateInStation(spotX, 295, () => {
-      praktikumProgress.doneSteps.add(stepId);
+  const praktikumCtrl = createPraktikumController({
+    boxEl: praktikumBoxEl,
+    getPlaceId: () => activeMode,
+    getNpcName: () => getMeta().shortName,
+    walkToNpc: (cb) => {
+      navigateInStation(225, 295, () => {
+        player.facing = 1;
+        cb();
+      });
+    },
+    walkToTask: (stepIndex, _step, cb) => {
+      const spots = activeMode === 'police'
+        ? [{ x: 454, y: 292 }, { x: 350, y: 310 }, { x: 520, y: 295 }]
+        : [{ x: 412, y: 292 }, { x: 540, y: 295 }, { x: 690, y: 295 }];
+      const spot = spots[stepIndex % spots.length] || { x: 480, y: 295 };
+      navigateInStation(spot.x, spot.y, () => {
+        player.pose = 'pet';
+        player.poseTimer = 26;
+        cb();
+      });
+    },
+    onNpcSpeak: (msg, dur) => {
+      officer.speechText = msg;
+      officer.speechTimer = dur;
+    },
+    onPlayerSpeak: (msg, dur) => {
+      player.speechText = msg;
+      player.speechTimer = dur;
+    },
+    onWorkTick: () => {
       player.pose = 'pet';
       player.poseTimer = 24;
-      spawnFX('#10b981', player.x, player.y - 34, 8);
-      officer.speechText = step.doneText;
-      officer.speechTimer = 120;
-
-      if (praktikumProgress.doneSteps.size >= spec.steps.length) {
-        const res = PraktikumManager.completePraktikum(activeMode);
-        praktikumProgress = null;
-        updateHeaderStats();
-        const debtNote = res.debtReduced > 0
-          ? ` & −${res.debtReduced} 🪙 Schulden abgebaut!`
-          : '';
-        const msg = `🎉 ${spec.placeLabel} geschafft! +${res.walletGain} 🪙 Bargeld & +${res.bankGain} 🪙 Bank${debtNote}`;
-        showToast(msg, 'success');
-        if (statusEl) statusEl.textContent = msg;
-        renderDebtBox();
+      if (Math.random() < 0.45) {
+        spawnFX(getMeta().accent, player.x, player.y - 34, 4);
       }
-      renderPraktikumBox();
-    });
-  }
-
-  function renderPraktikumBox() {
-    if (!praktikumBoxEl) return;
-    const spec = PraktikumManager.getSpec(activeMode);
-    if (!spec) return;
-    const cd = PraktikumManager.getCooldownRemainingSec(activeMode);
-
-    if (praktikumProgress?.active) {
-      const done = praktikumProgress.doneSteps.size;
-      praktikumBoxEl.innerHTML = `
-        <div class="praktikum-card is-active">
-          <div class="praktikum-head">
-            <strong>${spec.placeLabel}</strong>
-            <span>${done} / ${spec.steps.length} erledigt</span>
-          </div>
-          <div class="praktikum-steps-list"></div>
-        </div>
-      `;
-      const list = praktikumBoxEl.querySelector('.praktikum-steps-list');
-      spec.steps.forEach((st) => {
-        const isDone = praktikumProgress.doneSteps.has(st.id);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `btn btn-small ${isDone ? 'btn-home' : 'btn-primary'}`;
-        btn.disabled = isDone;
-        btn.textContent = isDone ? `✅ ${st.label}` : st.label;
-        btn.addEventListener('click', () => completePraktikumStep(st.id));
-        list.appendChild(btn);
-      });
-      return;
-    }
-
-    praktikumBoxEl.innerHTML = `
-      <div class="praktikum-card">
-        <div class="praktikum-head">
-          <strong>💼 Praktikum bei ${getMeta().shortName}</strong>
-          <span>+${spec.rewardWallet + spec.rewardBank} 🪙 Lohn</span>
-        </div>
-        <p class="praktikum-desc">Frag ${getMeta().npcName}, ob du heute als Praktikum mithelfen darfst!</p>
-        <button type="button" id="stationAskPraktikumBtn" class="btn btn-small btn-primary" ${cd > 0 ? 'disabled' : ''}>
-          ${cd > 0 ? `⏳ Pause (${cd}s)` : '💼 Nach Praktikum fragen'}
-        </button>
-      </div>
-    `;
-    const askBtn = praktikumBoxEl.querySelector('#stationAskPraktikumBtn');
-    if (askBtn) {
-      askBtn.addEventListener('click', () => {
-        navigateInStation(225, 295, () => {
-          player.facing = 1;
-          startPraktikumAsk();
-        });
-      });
-    }
-  }
+    },
+    onCompleted: (res, spec) => {
+      spawnFX('#10b981', player.x, player.y - 40, 12);
+      updateHeaderStats();
+      renderDebtBox();
+      const debtNote = res.debtReduced > 0
+        ? ` & −${res.debtReduced} 🪙 Schulden abgebaut!`
+        : '';
+      const msg = `🎉 ${spec.placeLabel} (${res.shiftLabel}) geschafft! +${res.walletGain} 🪙 Bargeld & +${res.bankGain} 🪙 Bank${debtNote}`;
+      showToast(msg, 'success');
+      if (statusEl) statusEl.textContent = msg;
+    },
+    onStatus: (msg) => {
+      if (statusEl) statusEl.textContent = msg;
+    },
+    onToast: showToast
+  });
 
   function startJailSentence() {
     if (jailSecondsLeft > 0) return;
+    praktikumCtrl.reset();
     jailSecondsLeft = JAIL_SECONDS;
     player.targetX = null;
     player.targetY = null;
@@ -412,10 +358,10 @@ export function setupStationScreen(stateManager) {
           showToast('⚠️ Schulden-Praktikum wurde schon genutzt!', 'warn');
           return;
         }
-        officer.speechText = 'Abgemacht! Mach direkt dein Praktikum hier (-15 🪙)!';
+        officer.speechText = 'Abgemacht! Sprechen wir direkt dein Praktikum ab (-15 bis -25 🪙)!';
         officer.speechTimer = 165;
         renderDebtBox();
-        startPraktikumAsk();
+        praktikumCtrl.beginNegotiation('Schulden-Praktikum');
       });
     }
 
@@ -484,8 +430,8 @@ export function setupStationScreen(stateManager) {
       player.speechTimer = 135;
 
       // Direct Praktikum detection!
-      if (/praktikum|aushelfen|mitarbeiten|mithelfen/i.test(phrase) && target.id === getMeta().npcId) {
-        startPraktikumAsk();
+      if (/praktikum|aushelfen|mitarbeiten|mithelfen|helfen/i.test(phrase) && target.id === getMeta().npcId) {
+        praktikumCtrl.beginNegotiation(phrase);
       }
 
       if (target.id === getMeta().npcId) {
@@ -524,22 +470,22 @@ export function setupStationScreen(stateManager) {
       return;
     }
     activeMode = mode === 'fire' ? 'fire' : 'police';
-    praktikumProgress = null;
+    praktikumCtrl.reset();
     const meta = getMeta();
     if (titleEl) titleEl.textContent = meta.title;
     if (subtitleEl) subtitleEl.textContent = meta.subtitle;
     if (modePoliceBtn) modePoliceBtn.classList.toggle('active', activeMode === 'police');
     if (modeFireBtn) modeFireBtn.classList.toggle('active', activeMode === 'fire');
     officer.speechText = activeMode === 'police'
-      ? (BankManager.getDebt() > 0 ? 'Lass uns deine Schulden klären oder mach ein Praktikum!' : 'Willkommen auf der Polizeiwache!')
-      : 'Hallo! Lust auf ein Feuerwehr-Praktikum?';
+      ? (BankManager.getDebt() > 0 ? 'Lass uns deine Schulden klären oder ein Praktikum absprechen!' : 'Willkommen auf der Polizeiwache!')
+      : 'Hallo! Lust ein Feuerwehr-Praktikum abzusprechen?';
     officer.speechTimer = 145;
     if (statusEl) {
       statusEl.textContent = activeMode === 'police'
-        ? 'Willkommen bei der 🚓 Polizei! Frag nach einem Praktikum oder kläre offene Schulden.'
-        : 'Willkommen bei der 🚒 Feuerwehr! Klick aufs Löschfahrzeug oder frag nach einem Praktikum.';
+        ? 'Willkommen bei der 🚓 Polizei! Sprich ein Praktikum ab oder kläre offene Schulden.'
+        : 'Willkommen bei der 🚒 Feuerwehr! Klick aufs Löschfahrzeug oder sprich ein Praktikum ab.';
     }
-    renderPraktikumBox();
+    praktikumCtrl.render();
     renderDebtBox();
     talkPanel.refresh();
   }
@@ -558,7 +504,10 @@ export function setupStationScreen(stateManager) {
         stateManager.setState('TOWN', { from: activeMode === 'fire' ? 'STATION_FIRE' : 'STATION_POLICE' });
         return;
       }
-      navigateInStation(225, 295, () => startPraktikumAsk());
+      navigateInStation(225, 295, () => {
+        player.facing = 1;
+        praktikumCtrl.beginNegotiation();
+      });
     });
   }
 
@@ -602,7 +551,7 @@ export function setupStationScreen(stateManager) {
       if (cx >= 175 && cx <= 345 && cy <= 285) {
         navigateInStation(225, 295, () => {
           player.facing = 1;
-          startPraktikumAsk();
+          praktikumCtrl.beginNegotiation();
         });
         return;
       }
@@ -963,7 +912,7 @@ export function setupStationScreen(stateManager) {
 
   function enterStation(payload = {}) {
     activeMode = payload.stationType === 'fire' ? 'fire' : 'police';
-    praktikumProgress = null;
+    praktikumCtrl.reset();
     player.x = 118;
     player.y = 332;
     player.facing = 1;
@@ -1001,6 +950,7 @@ export function setupStationScreen(stateManager) {
       enterStation(payload || {});
       startLoop();
     } else {
+      praktikumCtrl.dispose();
       stopLoop();
     }
   });

@@ -9,7 +9,7 @@ import { ObstacleManager, CoinManager } from './obstacles.js';
 import { QuickTimeEventManager } from './quickTimeEvent.js';
 import { HighscoreManager } from './highscoreData.js';
 import { drawVectorPet, getPetMeta } from '../home/petCompanion.js';
-import { drawPlayerWithTransport, MOUNT_META } from '../town/transportRenderer.js';
+import { drawPlayerWithTransport, getTransportMeta } from '../town/transportRenderer.js';
 
 class SoundManager {
   constructor() {
@@ -409,14 +409,23 @@ export class RunnerEngine {
     this.currentBiome = (payload && payload.background) || GameConfig.background || 'meadow';
     this.biomeStartIndex = Math.max(0, this.biomeList.indexOf(this.currentBiome));
 
-    const requestedMountId = (payload && payload.mountId !== undefined)
-      ? payload.mountId
-      : HomeManager.getRaceMountId();
-    const validMountId = (requestedMountId && HomeManager.hasItem('mounts', requestedMountId))
-      ? requestedMountId
-      : null;
-    this.activeMount = validMountId ? { kind: 'mount', id: validMountId } : null;
-    this.activeMountMeta = validMountId ? (MOUNT_META[validMountId] || null) : null;
+    let requestedTransport = null;
+    if (payload && payload.transport !== undefined) {
+      requestedTransport = payload.transport;
+    } else if (payload && payload.mountId !== undefined) {
+      requestedTransport = payload.mountId ? { kind: 'mount', id: payload.mountId } : null;
+    } else {
+      requestedTransport = HomeManager.getRaceTransport();
+    }
+    const validTransport =
+      requestedTransport &&
+      requestedTransport.id &&
+      ((requestedTransport.kind === 'mount' && HomeManager.hasItem('mounts', requestedTransport.id)) ||
+        (requestedTransport.kind === 'vehicle' && HomeManager.hasItem('vehicles', requestedTransport.id)))
+        ? { kind: requestedTransport.kind, id: requestedTransport.id }
+        : null;
+    this.activeMount = validTransport;
+    this.activeMountMeta = validTransport ? getTransportMeta(validTransport) : null;
 
     if (this.runMountPillEl) {
       if (this.activeMountMeta) {
@@ -428,9 +437,11 @@ export class RunnerEngine {
     }
 
     this.baseSpeed = this.activeMountMeta
-      ? 5.4 + Math.max(0, ((this.activeMountMeta.speedTown || 7.4) - 7.0) * 0.25)
+      ? 5.4 + Math.min(2.4, Math.max(0, ((this.activeMountMeta.speedTown || 7.4) - 7.0) * 0.25))
       : 5;
-    this.player.jumpForce = this.activeMountMeta ? -14.2 : -13.5;
+    this.player.jumpForce = this.activeMountMeta
+      ? (this.activeMountMeta.kind === 'vehicle' ? -14.3 : -14.2)
+      : -13.5;
 
     this.zoneNotificationTimer = 120; // 2 seconds banner at start
     this.zoneNotificationText = this.activeMountMeta

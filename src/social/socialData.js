@@ -246,6 +246,8 @@ function getDefaultRoommateLife() {
     activity: 'idle', // 'idle' | 'eating' | 'drinking' | 'sleeping' | 'working'
     activityStartedAt: 0,
     activityEndsAt: 0,
+    sleepRoom: null, // 'roommate_room' | 'living_room' | 'bedroom'
+    sleepUntil: 0,
     workShiftCount: 0,
     ticksSinceSickCheck: 0,
     lastSickAt: 0,
@@ -453,7 +455,7 @@ export const SocialManager = {
     const life = resolved || freshState.roommateLife || getDefaultRoommateLife();
     const now = Date.now();
     const hasOwnRoom = HomeManager.hasRoommateRoom();
-    const sleepBonus = hasOwnRoom ? 12 : 8;
+    const sleepBonus = hasOwnRoom ? 4 : 3;
 
     let eventPayload = null;
 
@@ -464,20 +466,25 @@ export const SocialManager = {
       return { life, event: null };
     }
 
-    if (life.activity === 'sleeping' || isPlayerSleeping) {
+    if (life.activity === 'sleeping') {
+      if (!life.sleepRoom) {
+        life.sleepRoom = hasOwnRoom ? 'roommate_room' : 'living_room';
+      }
       life.energy = Math.min(100, (life.energy ?? 80) + sleepBonus);
       if (life.energy >= 94 && life.sick) {
         life.sick = null;
         eventPayload = { type: 'recovered', person };
       }
-      if (!isPlayerSleeping && life.activity === 'sleeping' && life.energy >= 95) {
+      if (life.energy >= 100 && (!life.sleepUntil || now >= life.sleepUntil) && Math.random() < 0.25) {
         life.activity = 'idle';
+        life.sleepRoom = null;
+        life.sleepUntil = 0;
         eventPayload = eventPayload || { type: 'woke_up', person };
       }
     } else {
       life.hunger = Math.max(8, (life.hunger ?? 78) - 2);
       life.thirst = Math.max(8, (life.thirst ?? 76) - 2);
-      life.energy = Math.max(8, (life.energy ?? 86) - 2);
+      life.energy = Math.max(8, (life.energy ?? 86) - (isPlayerSleeping ? 1 : 2));
 
       const newSick = this._maybeTriggerRoommateSickness(life, 'tick');
       if (newSick) {
@@ -485,7 +492,10 @@ export const SocialManager = {
       } else if (life.activity === 'idle') {
         if (life.energy <= 24) {
           life.activity = 'sleeping';
-          eventPayload = { type: 'went_sleep', person };
+          life.sleepRoom = hasOwnRoom ? 'roommate_room' : 'living_room';
+          life.activityStartedAt = now;
+          life.sleepUntil = now + 120000 + Math.floor(Math.random() * 120000);
+          eventPayload = { type: 'went_sleep', person, sleepRoom: life.sleepRoom };
         } else if (life.hunger <= 32) {
           const homeState = HomeManager.getState();
           if ((homeState.inventory.fridgeSnacks || 0) > 0) {
@@ -552,6 +562,8 @@ export const SocialManager = {
       life.hunger = Math.min(100, (life.hunger ?? 70) + 26);
     }
     life.activity = 'eating';
+    life.sleepRoom = null;
+    life.sleepUntil = 0;
     life.activityStartedAt = Date.now();
     life.activityEndsAt = Date.now() + 6500;
 
@@ -579,6 +591,8 @@ export const SocialManager = {
       life.thirst = Math.min(100, (life.thirst ?? 70) + 25);
     }
     life.activity = 'drinking';
+    life.sleepRoom = null;
+    life.sleepUntil = 0;
     life.activityStartedAt = Date.now();
     life.activityEndsAt = Date.now() + 6000;
 
@@ -603,6 +617,8 @@ export const SocialManager = {
       return { ok: false, reason: 'tired', person, life };
     }
     life.activity = 'working';
+    life.sleepRoom = null;
+    life.sleepUntil = 0;
     life.activityStartedAt = Date.now();
     life.activityEndsAt = Date.now() + 18000;
     const latest = this.getState();
@@ -612,7 +628,8 @@ export const SocialManager = {
     return { ok: true, person, life };
   },
 
-  toggleRoommateSleep() {
+  toggleRoommateSleep(options = {}) {
+    const preferredRoom = typeof options === 'string' ? options : (options?.preferredRoom || null);
     const person = this.getRoommate();
     if (!person) return { ok: false, reason: 'no_roommate' };
     const life = this.getRoommateLife() || getDefaultRoommateLife();
@@ -620,14 +637,29 @@ export const SocialManager = {
       return { ok: false, reason: 'working', person, life };
     }
     const sleeping = life.activity === 'sleeping';
-    life.activity = sleeping ? 'idle' : 'sleeping';
-    life.activityStartedAt = Date.now();
+    const now = Date.now();
+    if (sleeping) {
+      life.activity = 'idle';
+      life.sleepRoom = null;
+      life.sleepUntil = 0;
+    } else {
+      life.activity = 'sleeping';
+      if (HomeManager.hasRoommateRoom()) {
+        life.sleepRoom = 'roommate_room';
+      } else if (preferredRoom === 'bedroom' && HomeManager.hasItem('expansions', 'bedroom')) {
+        life.sleepRoom = 'bedroom';
+      } else {
+        life.sleepRoom = 'living_room';
+      }
+      life.sleepUntil = now + 120000 + Math.floor(Math.random() * 120000);
+    }
+    life.activityStartedAt = now;
     life.activityEndsAt = 0;
     const latest = this.getState();
     latest.roommateLife = life;
     this.saveState(latest);
     window.dispatchEvent(new CustomEvent('runner:roommate-life-updated', { detail: { life } }));
-    return { ok: true, sleeping: !sleeping, person, life };
+    return { ok: true, sleeping: !sleeping, sleepRoom: life.sleepRoom, person, life };
   },
 
   healRoommateAtClinic({ useMedicine = true, feeCoins = 5 } = {}) {
@@ -658,7 +690,11 @@ export const SocialManager = {
     life.sick = null;
     life.energy = Math.min(100, (life.energy ?? 75) + (wasSick ? 26 : 12));
     life.thirst = Math.min(100, (life.thirst ?? 70) + 14);
-    if (life.activity === 'sleeping') life.activity = 'idle';
+    if (life.activity === 'sleeping') {
+      life.activity = 'idle';
+      life.sleepRoom = null;
+      life.sleepUntil = 0;
+    }
 
     const latest = this.getState();
     latest.roommateLife = life;
@@ -796,50 +832,71 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
   const roommateLife = isRoommateNow ? SocialManager.getRoommateLife() : null;
 
   const rawHistory = npcChatHistories.get(id) || [];
-  const prevHistory = isRoommateNow
+  const filteredHistory = isRoommateNow
     ? rawHistory.filter((entry) => !/\b(ich bin|mein name ist|kennenlernen|wie heißt du)\b/i.test(entry.text || ''))
     : rawHistory;
+  const prevHistory = [];
+  for (const entry of filteredHistory) {
+    if (!entry || (entry.role !== 'user' && entry.role !== 'model') || !String(entry.text || '').trim()) continue;
+    if (prevHistory.length === 0 && entry.role === 'model') continue;
+    const prev = prevHistory[prevHistory.length - 1];
+    if (prev && prev.role === entry.role) {
+      prev.text = `${prev.text}\n${String(entry.text).trim()}`;
+    } else {
+      prevHistory.push({ role: entry.role, text: String(entry.text).trim() });
+    }
+  }
+  while (prevHistory.length > 0 && prevHistory[prevHistory.length - 1].role === 'user') {
+    prevHistory.pop();
+  }
 
+  const requestBody = JSON.stringify({
+    target: {
+      id,
+      name,
+      icon: target?.icon || newPerson?.icon || '💬',
+      role: target?.role || newPerson?.role || 'Bewohner/in der Traumstadt',
+      kind: target?.kind || (newPerson ? 'acquaintance' : 'neighbor'),
+      hobby: newPerson?.hobby || '',
+      favoriteFood: newPerson?.favoriteFood || '',
+      spotLabel: newPerson?.spotLabel || '',
+      facts: isRoommateNow ? (newPerson?.facts || []).slice(0, 2) : (newPerson?.facts || []),
+      jobTitle: newPerson?.jobTitle || '',
+      isNewPerson: Boolean(newPerson) && !isRoommateNow
+    },
+    message: text,
+    history: prevHistory.slice(-8),
+    context: {
+      scene: sceneContext.scene || 'town',
+      shopId: sceneContext.shopId || null,
+      isRoommate: isRoommateNow,
+      hasOwnRoom: HomeManager.hasRoommateRoom(),
+      roommateLife,
+      playerNeeds: {
+        hunger: homeState.needs?.hunger,
+        thirst: homeState.needs?.thirst,
+        energy: homeState.needs?.energy
+      },
+      playerSick: homeState.health?.playerSick || null,
+      pets: petNames
+    }
+  });
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 14000) : null;
   try {
     const resp = await fetch('/api/npc-chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        target: {
-          id,
-          name,
-          icon: target?.icon || newPerson?.icon || '💬',
-          role: target?.role || newPerson?.role || 'Bewohner/in der Traumstadt',
-          kind: target?.kind || (newPerson ? 'acquaintance' : 'neighbor'),
-          hobby: newPerson?.hobby || '',
-          favoriteFood: newPerson?.favoriteFood || '',
-          spotLabel: newPerson?.spotLabel || '',
-          facts: isRoommateNow ? (newPerson?.facts || []).slice(0, 2) : (newPerson?.facts || []),
-          jobTitle: newPerson?.jobTitle || '',
-          isNewPerson: Boolean(newPerson) && !isRoommateNow
-        },
-        message: text,
-        history: prevHistory.slice(-8),
-        context: {
-          scene: sceneContext.scene || 'town',
-          shopId: sceneContext.shopId || null,
-          isRoommate: isRoommateNow,
-          hasOwnRoom: HomeManager.hasRoommateRoom(),
-          roommateLife,
-          playerNeeds: {
-            hunger: homeState.needs?.hunger,
-            thirst: homeState.needs?.thirst,
-            energy: homeState.needs?.energy
-          },
-          playerSick: homeState.health?.playerSick || null,
-          pets: petNames
-        }
-      })
+      body: requestBody,
+      signal: controller ? controller.signal : undefined
     });
-
     const data = await resp.json().catch(() => ({}));
-    if (!resp.ok || !data?.reply) {
-      const errMsg = data?.error || `Antwort fehlgeschlagen (Status ${resp.status})`;
+
+    if (!resp || !resp.ok || !data?.reply) {
+      const errMsg = data?.error || (resp?.status === 404
+        ? 'Gesprächs-Server nicht erreichbar (Status 404).'
+        : `Antwort fehlgeschlagen (Status ${resp?.status || 'unbekannt'})`);
       return {
         ok: false,
         error: errMsg,
@@ -885,10 +942,15 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
       moveInData: movedInResult
     };
   } catch (err) {
+    const isTimeout = err?.name === 'AbortError';
     return {
       ok: false,
-      error: err?.message || 'Netzwerkfehler bei der Gesprächsanfrage.',
-      code: 'NETWORK_ERROR'
+      error: isTimeout
+        ? 'Die Antwort hat zu lange gedauert – bitte versuche es gleich noch einmal.'
+        : (err?.message || 'Netzwerkfehler bei der Gesprächsanfrage.'),
+      code: isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR'
     };
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
 }

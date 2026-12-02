@@ -2,7 +2,7 @@ import { GameConfig } from '../editor/characterData.js';
 import { SHOP_CATALOG, ShopManager } from '../editor/shopData.js';
 import { HighscoreManager } from '../game/highscoreData.js';
 import { HomeManager } from '../home/homeData.js';
-import { MOUNT_META } from '../town/transportRenderer.js';
+import { getTransportMeta } from '../town/transportRenderer.js';
 
 export function setupBackgroundSelectScreen(stateManager) {
   const container = document.getElementById('bgCardsContainer');
@@ -37,48 +37,73 @@ export function setupBackgroundSelectScreen(stateManager) {
   function renderMountBar() {
     if (!bgMountBar) return;
     const ownedMounts = HomeManager.getOwnedMounts();
-    const activeMountId = HomeManager.getRaceMountId();
+    const ownedVehicles = HomeManager.getOwnedVehicles();
+    const activeTransport = HomeManager.getRaceTransport();
     bgMountBar.innerHTML = '';
 
     const label = document.createElement('span');
     label.className = 'bg-mount-label';
-    label.textContent = '🐴 Starten mit:';
+    label.textContent = '🚀 Starten mit:';
     bgMountBar.appendChild(label);
 
     const footBtn = document.createElement('button');
     footBtn.type = 'button';
-    footBtn.className = `bg-mount-chip${!activeMountId ? ' active' : ''}`;
+    footBtn.className = `bg-mount-chip${!activeTransport ? ' active' : ''}`;
     footBtn.textContent = '🏃 Zu Fuß';
     footBtn.addEventListener('click', () => {
-      HomeManager.setRaceMountId(null);
+      HomeManager.setRaceTransport(null, null);
       renderMountBar();
       renderBackgroundCards();
     });
     bgMountBar.appendChild(footBtn);
 
-    if (ownedMounts.length === 0) {
-      const shopBtn = document.createElement('button');
-      shopBtn.type = 'button';
-      shopBtn.className = 'bg-mount-chip shop-link';
-      shopBtn.textContent = '🐾 Reittiere in der Tierhandlung kaufen';
-      shopBtn.addEventListener('click', () => {
+    if (ownedMounts.length === 0 && ownedVehicles.length === 0) {
+      const petShopBtn = document.createElement('button');
+      petShopBtn.type = 'button';
+      petShopBtn.className = 'bg-mount-chip shop-link';
+      petShopBtn.textContent = '🐾 Reittiere kaufen';
+      petShopBtn.addEventListener('click', () => {
         stateManager.setState('STORE', { shopId: 'petshop', aisle: 'mounts' });
       });
-      bgMountBar.appendChild(shopBtn);
+      bgMountBar.appendChild(petShopBtn);
+
+      const vehShopBtn = document.createElement('button');
+      vehShopBtn.type = 'button';
+      vehShopBtn.className = 'bg-mount-chip shop-link';
+      vehShopBtn.textContent = '🚗 Gefährte kaufen';
+      vehShopBtn.addEventListener('click', () => {
+        stateManager.setState('STORE', { shopId: 'vehicles', aisle: 'rollers' });
+      });
+      bgMountBar.appendChild(vehShopBtn);
       return;
     }
 
     ownedMounts.forEach((mount) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      const isSelected = activeMountId === mount.id;
+      const isSelected = activeTransport?.kind === 'mount' && activeTransport?.id === mount.id;
       btn.className = `bg-mount-chip${isSelected ? ' active' : ''}`;
       btn.textContent = `${mount.icon} ${mount.name}`;
       btn.addEventListener('click', () => {
-        HomeManager.setRaceMountId(mount.id);
+        HomeManager.setRaceTransport('mount', mount.id);
         renderMountBar();
         renderBackgroundCards();
         showToast(`${mount.icon} Du reitest auf „${mount.name}“ los! Wähle unten deine Welt.`, 'success');
+      });
+      bgMountBar.appendChild(btn);
+    });
+
+    ownedVehicles.forEach((vehicle) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isSelected = activeTransport?.kind === 'vehicle' && activeTransport?.id === vehicle.id;
+      btn.className = `bg-mount-chip${isSelected ? ' active' : ''}`;
+      btn.textContent = `${vehicle.icon} ${vehicle.name}`;
+      btn.addEventListener('click', () => {
+        HomeManager.setRaceTransport('vehicle', vehicle.id);
+        renderMountBar();
+        renderBackgroundCards();
+        showToast(`${vehicle.icon} Du fährst mit „${vehicle.name}“ los! Wähle unten deine Welt.`, 'success');
       });
       bgMountBar.appendChild(btn);
     });
@@ -91,10 +116,13 @@ export function setupBackgroundSelectScreen(stateManager) {
     syncRunnerControls();
     renderMountBar();
 
-    const activeMountId = HomeManager.getRaceMountId();
-    const activeMountMeta = activeMountId ? MOUNT_META[activeMountId] : null;
-    const startLabel = activeMountMeta
-      ? `${activeMountMeta.icon} Auf ${activeMountMeta.name.split(' ')[0]} losreiten!`
+    const activeTransport = HomeManager.getRaceTransport();
+    const activeMeta = getTransportMeta(activeTransport);
+    const isVehicle = activeMeta?.kind === 'vehicle';
+    const verb = isVehicle ? 'losfahren' : 'losreiten';
+    const prep = isVehicle ? 'Mit' : 'Auf';
+    const startLabel = activeMeta
+      ? `${activeMeta.icon} ${prep} ${activeMeta.name.split(' ')[0]} ${verb}!`
       : '🏃 Losrennen!';
 
     container.innerHTML = '';
@@ -106,7 +134,7 @@ export function setupBackgroundSelectScreen(stateManager) {
       <div class="bg-card-preview surprise-preview">🎲✨</div>
       <h3>🎲 Überraschungs-Tour</h3>
       <p>Startet in einer zufälligen freigeschalteten Welt und wechselt unterwegs!</p>
-      <button type="button" class="btn btn-primary select-bg-btn">${activeMountMeta ? `${activeMountMeta.icon} Zufällig losreiten` : 'Zufällig starten'}</button>
+      <button type="button" class="btn btn-primary select-bg-btn">${activeMeta ? `${activeMeta.icon} Zufällig ${verb}` : 'Zufällig starten'}</button>
     `;
     randomCard.addEventListener('click', () => {
       const unlockedBgs = SHOP_CATALOG.background
@@ -114,7 +142,7 @@ export function setupBackgroundSelectScreen(stateManager) {
         .map((b) => b.id);
       const chosen = unlockedBgs[Math.floor(Math.random() * unlockedBgs.length)] || 'meadow';
       GameConfig.background = chosen;
-      stateManager.setState('GAME', { background: chosen, mountId: HomeManager.getRaceMountId() });
+      stateManager.setState('GAME', { background: chosen, transport: HomeManager.getRaceTransport() });
     });
     container.appendChild(randomCard);
 
@@ -147,7 +175,7 @@ export function setupBackgroundSelectScreen(stateManager) {
       card.addEventListener('click', () => {
         if (ShopManager.isUnlocked('background', bg.id)) {
           GameConfig.background = bg.id;
-          stateManager.setState('GAME', { background: bg.id, mountId: HomeManager.getRaceMountId() });
+          stateManager.setState('GAME', { background: bg.id, transport: HomeManager.getRaceTransport() });
           return;
         }
         stateManager.setState('STORE', { shopId: 'boutique', aisle: 'background' });

@@ -293,12 +293,13 @@ export const ShopManager = {
     const price = (typeof customPrice === 'number' && customPrice > 0) ? customPrice : basePrice;
     const coins = this.getCoins();
     const payOnCredit = Boolean(options?.payOnCredit);
+    const debtOnly = Boolean(options?.debtOnly) && payOnCredit;
 
     if (coins < price && !payOnCredit) {
       return { ok: false, reason: 'insufficient_funds', missing: price - coins, item, price };
     }
 
-    const usedCash = Math.min(coins, price);
+    const usedCash = debtOnly ? 0 : Math.min(coins, price);
     const debtIncurred = Math.max(0, price - usedCash);
     this.setCoins(coins - usedCash);
     const unlocked = this.getUnlocked();

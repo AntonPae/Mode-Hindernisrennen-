@@ -13,7 +13,7 @@ import {
 import { drawCanvasSpeechBubble } from '../social/canvasSpeech.js';
 import { mountTalkPanel } from '../social/talkPanel.js';
 import { FestivalManager } from './festivalData.js';
-import { PraktikumManager } from './praktikumData.js';
+import { createPraktikumController } from './praktikumUI.js';
 
 const STORE_CONFIG = {
   supermarket: {
@@ -545,7 +545,6 @@ export function setupStoreScreen(stateManager) {
   let receiptText = '';
   let cashierBubble = '';
   let cashierBubbleTimer = 0;
-  let praktikumProgress = null;
 
   const player = {
     x: 110,
@@ -614,8 +613,8 @@ export function setupStoreScreen(stateManager) {
         player.facing = 1;
         cashierBubble = '💭 …';
         cashierBubbleTimer = 90;
-        if (/praktikum|aushelfen|mitarbeiten|mithelfen/i.test(phrase)) {
-          startStorePraktikum();
+        if (/praktikum|aushelfen|mitarbeiten|mithelfen|helfen/i.test(phrase)) {
+          praktikumCtrl.beginNegotiation(phrase);
         }
         if (player.x < 640) {
           navigateInStore(700, 292, () => { player.facing = 1; });
@@ -786,116 +785,58 @@ export function setupStoreScreen(stateManager) {
     }
   }
 
-  function startStorePraktikum() {
-    const spec = PraktikumManager.getSpec(activeShopId);
-    if (!spec) return;
-    const cd = PraktikumManager.getCooldownRemainingSec(activeShopId);
-    if (cd > 0) {
-      cashierBubble = `Gerade war erst ein Praktikum — in ${cd}s wieder!`;
-      cashierBubbleTimer = 140;
-      showToast(`⏳ In ${cd} Sekunden kannst du wieder ein ${spec.placeLabel} machen!`, 'info');
-      renderStorePraktikumBox();
-      return;
-    }
-    praktikumProgress = { active: true, doneSteps: new Set() };
-    cashierBubble = spec.npcApprove;
-    cashierBubbleTimer = 185;
-    player.speechText = 'Darf ich hier ein Praktikum machen? 💼';
-    player.speechTimer = 135;
-    spawnFX('#10b981', 720, 225, 8);
-    if (statusEl) statusEl.textContent = `💼 Praktikum gestartet! Erledige rechts die 3 Aufgaben.`;
-    renderStorePraktikumBox();
-  }
-
-  function completeStorePraktikumStep(stepId) {
-    const spec = PraktikumManager.getSpec(activeShopId);
-    if (!spec || !praktikumProgress?.active) return;
-    const step = spec.steps.find((s) => s.id === stepId);
-    if (!step || praktikumProgress.doneSteps.has(stepId)) return;
-
-    const aisle = getStore().aisles[praktikumProgress.doneSteps.size % getStore().aisles.length];
-    navigateInStore(aisle ? aisle.x : 420, 292, () => {
-      praktikumProgress.doneSteps.add(stepId);
+  const praktikumCtrl = createPraktikumController({
+    boxEl: praktikumBoxEl,
+    inlineCard: true,
+    getPlaceId: () => activeShopId,
+    getNpcName: () => getStore().cashierName,
+    walkToNpc: (cb) => {
+      navigateInStore(700, 292, () => {
+        player.facing = 1;
+        cb();
+      });
+    },
+    walkToTask: (stepIndex, _step, cb) => {
+      const aisles = getStore().aisles;
+      const aisle = aisles[stepIndex % aisles.length];
+      navigateInStore(aisle ? aisle.x : 420, 292, () => {
+        player.pose = 'pet';
+        player.poseTimer = 26;
+        cb();
+      });
+    },
+    onNpcSpeak: (msg, dur) => {
+      cashierBubble = msg;
+      cashierBubbleTimer = dur;
+    },
+    onPlayerSpeak: (msg, dur) => {
+      player.speechText = msg;
+      player.speechTimer = dur;
+    },
+    onWorkTick: () => {
       player.pose = 'pet';
-      player.poseTimer = 22;
-      spawnFX('#10b981', player.x, player.y - 36, 8);
-      cashierBubble = step.doneText;
-      cashierBubbleTimer = 120;
-
-      if (praktikumProgress.doneSteps.size >= spec.steps.length) {
-        const res = PraktikumManager.completePraktikum(activeShopId);
-        praktikumProgress = null;
-        updateHeaderStats();
-        renderBasketBar();
-        renderShelfInspector();
-        const debtNote = res.debtReduced > 0
-          ? ` & −${res.debtReduced} 🪙 Schulden abgebaut!`
-          : '';
-        const msg = `🎉 ${spec.placeLabel} geschafft! +${res.walletGain} 🪙 Bargeld & +${res.bankGain} 🪙 Bank${debtNote}`;
-        showToast(msg, 'success');
-        if (statusEl) statusEl.textContent = msg;
+      player.poseTimer = 24;
+      if (Math.random() < 0.45) {
+        spawnFX('#10b981', player.x, player.y - 36, 4);
       }
-      renderStorePraktikumBox();
-    });
-  }
-
-  function renderStorePraktikumBox() {
-    if (!praktikumBoxEl) return;
-    const spec = PraktikumManager.getSpec(activeShopId);
-    if (!spec) {
-      praktikumBoxEl.classList.add('hidden');
-      return;
-    }
-    praktikumBoxEl.classList.remove('hidden');
-    const cd = PraktikumManager.getCooldownRemainingSec(activeShopId);
-    const store = getStore();
-
-    if (praktikumProgress?.active) {
-      const done = praktikumProgress.doneSteps.size;
-      praktikumBoxEl.innerHTML = `
-        <div class="praktikum-card is-active">
-          <div class="praktikum-head">
-            <strong>${spec.placeLabel}</strong>
-            <span>${done} / ${spec.steps.length}</span>
-          </div>
-          <div class="praktikum-steps-list"></div>
-        </div>
-      `;
-      const list = praktikumBoxEl.querySelector('.praktikum-steps-list');
-      spec.steps.forEach((st) => {
-        const isDone = praktikumProgress.doneSteps.has(st.id);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `btn btn-small ${isDone ? 'btn-home' : 'btn-primary'}`;
-        btn.disabled = isDone;
-        btn.textContent = isDone ? `✅ ${st.label}` : st.label;
-        btn.addEventListener('click', () => completeStorePraktikumStep(st.id));
-        list.appendChild(btn);
-      });
-      return;
-    }
-
-    praktikumBoxEl.innerHTML = `
-      <div class="praktikum-card store-praktikum-inline">
-        <div class="praktikum-head">
-          <strong>💼 Praktikum bei ${store.cashierName}</strong>
-          <span>+${spec.rewardWallet + spec.rewardBank} 🪙</span>
-        </div>
-        <button type="button" id="storeAskPraktikumBtn" class="btn btn-small btn-secondary" ${cd > 0 ? 'disabled' : ''}>
-          ${cd > 0 ? `⏳ Pause (${cd}s)` : '💼 Nach Praktikum fragen'}
-        </button>
-      </div>
-    `;
-    const askBtn = praktikumBoxEl.querySelector('#storeAskPraktikumBtn');
-    if (askBtn) {
-      askBtn.addEventListener('click', () => {
-        navigateInStore(700, 292, () => {
-          player.facing = 1;
-          startStorePraktikum();
-        });
-      });
-    }
-  }
+    },
+    onCompleted: (res, spec) => {
+      spawnFX('#10b981', player.x, player.y - 40, 12);
+      updateHeaderStats();
+      renderBasketBar();
+      renderShelfInspector();
+      const debtNote = res.debtReduced > 0
+        ? ` & −${res.debtReduced} 🪙 Schulden abgebaut!`
+        : '';
+      const msg = `🎉 ${spec.placeLabel} (${res.shiftLabel}) geschafft! +${res.walletGain} 🪙 Bargeld & +${res.bankGain} 🪙 Bank${debtNote}`;
+      showToast(msg, 'success');
+      if (statusEl) statusEl.textContent = msg;
+    },
+    onStatus: (msg) => {
+      if (statusEl) statusEl.textContent = msg;
+    },
+    onToast: showToast
+  });
 
   function renderBasketBar() {
     if (!basketSlotsEl) return;
@@ -942,17 +883,23 @@ export function setupStoreScreen(stateManager) {
       }
     }
     if (debtBuyBtn) {
-      const needDebt = basket.length > 0 && coins < total;
-      debtBuyBtn.classList.toggle('hidden', !needDebt);
-      if (needDebt) {
-        const missing = total - coins;
-        const avail = BankManager.getAvailableCredit();
-        if (missing <= avail) {
-          debtBuyBtn.disabled = false;
-          debtBuyBtn.textContent = `🧾 Auf Schulden (+${missing} 🪙)`;
+      debtBuyBtn.classList.remove('hidden');
+      const avail = BankManager.getAvailableCredit();
+      if (basket.length === 0) {
+        debtBuyBtn.disabled = true;
+        debtBuyBtn.textContent = '🧾 Auf Schulden';
+        debtBuyBtn.title = `Erst etwas in den Korb legen (freier Kredit: ${avail} 🪙)`;
+      } else {
+        debtBuyBtn.disabled = false;
+        const neededDebt = coins < total ? (total - coins) : total;
+        if (neededDebt <= avail) {
+          debtBuyBtn.textContent = coins < total
+            ? `🧾 Auf Schulden (+${neededDebt} 🪙)`
+            : `🧾 Auf Schulden (${total} 🪙)`;
+          debtBuyBtn.title = `Einkauf auf Schulden an der Kasse holen (freier Kredit: ${avail} 🪙)`;
         } else {
-          debtBuyBtn.disabled = false;
           debtBuyBtn.textContent = `🔒 Kreditlimit (${BankManager.getDebt()}/${BankManager.getCreditLimit()} 🪙)`;
+          debtBuyBtn.title = 'Kreditlimit erreicht – erst Schulden in der Bank abbezahlen!';
         }
       }
     }
@@ -966,31 +913,31 @@ export function setupStoreScreen(stateManager) {
     }
     const total = getBasketTotal();
     const coins = ShopManager.getCoins();
-    if (coins < total) {
-      const missing = total - coins;
-      if (!payOnDebt) {
-        const bankBal = BankManager.getBalance();
-        const availCredit = BankManager.getAvailableCredit();
-        const creditHint = missing <= availCredit
-          ? ' Oder tippe auf „🧾 Auf Schulden“!'
-          : '';
-        const warnMsg = bankBal >= missing
-          ? `🏦 Noch ${missing} 🪙 Bargeld nötig! Geh kurz zur 🏦 Traum-Bank (Konto: ${bankBal} 🪙)${creditHint}`
-          : `🔒 Noch ${missing} 🪙 Bargeld nötig!${creditHint || ' Heb auf der 🏦 Bank ab oder arbeite im Café.'}`;
-        showToast(warnMsg, 'warn');
-        if (statusEl) statusEl.textContent = warnMsg;
-        renderBasketBar();
-        return;
-      }
+    const availCredit = BankManager.getAvailableCredit();
+    const debtOnly = payOnDebt && coins >= total;
 
-      const availCredit = BankManager.getAvailableCredit();
-      if (missing > availCredit) {
-        const limitMsg = `🔒 Kreditlimit erreicht! Dir fehlen ${missing} 🪙, frei sind noch ${availCredit} 🪙 (Limit: ${BankManager.getCreditLimit()} 🪙). Zahl erst in der 🏦 Bank Schulden ab!`;
+    if (payOnDebt) {
+      const neededDebt = coins < total ? (total - coins) : total;
+      if (neededDebt > availCredit) {
+        const limitMsg = `🔒 Kreditlimit erreicht! Nötig sind ${neededDebt} 🪙 auf Schulden, frei sind noch ${availCredit} 🪙 (Limit: ${BankManager.getCreditLimit()} 🪙). Zahl erst in der 🏦 Bank Schulden ab!`;
         showToast(limitMsg, 'warn');
         if (statusEl) statusEl.textContent = limitMsg;
         renderBasketBar();
         return;
       }
+    } else if (coins < total) {
+      const missing = total - coins;
+      const bankBal = BankManager.getBalance();
+      const creditHint = missing <= availCredit
+        ? ' Oder tippe auf „🧾 Auf Schulden“!'
+        : '';
+      const warnMsg = bankBal >= missing
+        ? `🏦 Noch ${missing} 🪙 Bargeld nötig! Geh kurz zur 🏦 Traum-Bank (Konto: ${bankBal} 🪙)${creditHint}`
+        : `🔒 Noch ${missing} 🪙 Bargeld nötig!${creditHint || ' Heb auf der 🏦 Bank ab oder arbeite im Café.'}`;
+      showToast(warnMsg, 'warn');
+      if (statusEl) statusEl.textContent = warnMsg;
+      renderBasketBar();
+      return;
     }
 
     const boughtNames = [];
@@ -1005,7 +952,7 @@ export function setupStoreScreen(stateManager) {
 
     purchasedSnapshot.forEach((entry) => {
       if (entry.kind === 'shop') {
-        const res = ShopManager.buyItem(entry.category, entry.item.id, entry.price, { payOnCredit: payOnDebt });
+        const res = ShopManager.buyItem(entry.category, entry.item.id, entry.price, { payOnCredit: payOnDebt, debtOnly });
         if (res.ok) {
           totalDebtIncurred += (res.debtIncurred || 0);
           boughtNames.push(`${entry.item.icon || ''} ${entry.item.name}`);
@@ -1025,7 +972,7 @@ export function setupStoreScreen(stateManager) {
           remainingBasket.push(entry);
         }
       } else {
-        const res = HomeManager.buyItem(entry.category, entry.item.id, entry.price, { payOnCredit: payOnDebt });
+        const res = HomeManager.buyItem(entry.category, entry.item.id, entry.price, { payOnCredit: payOnDebt, debtOnly });
         if (res.ok) {
           totalDebtIncurred += (res.debtIncurred || 0);
           boughtNames.push(`${entry.item.icon || ''} ${entry.item.name}`);
@@ -2818,7 +2765,7 @@ export function setupStoreScreen(stateManager) {
     }
 
     basket = [];
-    praktikumProgress = null;
+    praktikumCtrl.reset();
     visitSampleClaimed = false;
     scannerBeamTimer = 0;
     receiptPopTimer = 0;
@@ -2853,7 +2800,7 @@ export function setupStoreScreen(stateManager) {
     renderFestivalBanner();
     updateHeaderStats();
     renderBasketBar();
-    renderStorePraktikumBox();
+    praktikumCtrl.render();
     renderAisleTabs();
     renderShelfInspector();
     talkPanel.refresh();
@@ -2913,6 +2860,7 @@ export function setupStoreScreen(stateManager) {
       enterStore(payload || {});
       startLoop();
     } else {
+      praktikumCtrl.dispose();
       restoreTryOnConfig();
       stopLoop();
     }

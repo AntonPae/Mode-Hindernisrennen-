@@ -261,7 +261,7 @@
               <button type="button" id="storePayBtn" class="btn btn-small btn-primary" disabled>💳 Zur Kasse</button>
               <button type="button" id="storeClearBasketBtn" class="btn btn-small btn-secondary" disabled>🗑️ Leeren</button>
               <button type="button" id="storeGoBankBtn" class="btn btn-small btn-earn hidden">🏦 Zur Bank</button>
-              <button type="button" id="storeDebtBuyBtn" class="btn btn-small btn-debt hidden">🧾 Auf Schulden</button>
+              <button type="button" id="storeDebtBuyBtn" class="btn btn-small btn-debt" disabled>🧾 Auf Schulden</button>
             </div>
           </div>
           <div id="storePraktikumBox" class="store-praktikum-box hidden"></div>
@@ -892,6 +892,54 @@
           <div id="stationDebtBox" class="station-debt-box hidden"></div>
           <div id="stationPraktikumBox" class="station-praktikum-box"></div>
           <div id="stationTalkMount"></div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- State: Schule & Tierheim Overlay -->
+    <div id="community-screen" class="screen-overlay hidden">
+      <header class="app-header ice-compact-header">
+        <h1 id="communityTitleEl">🏫 Schule Traumstadt</h1>
+        <p id="communitySubtitleEl">Lerne an der Tafel, lies in der Leseecke &amp; sprich ein Schul-Praktikum mit Frau Sommer ab!</p>
+        <div class="coin-wallet-bar">
+          <span class="coin-pill">🪙 Bargeld: <strong id="communityCoinsVal">0</strong></span>
+          <span class="bank-pill">🏦 Bank: <strong data-bank-val>0</strong></span>
+          <span class="debt-pill hidden">💸 Schulden: <strong data-debt-val>0</strong></span>
+          <span class="level-pill">🏆 Level <strong id="communityLevelVal">1</strong></span>
+        </div>
+        <div id="communityToast" class="shop-toast hidden"></div>
+      </header>
+
+      <div class="icecream-layout">
+        <div class="ice-stage-column">
+          <div class="home-canvas-card ice-stage-card">
+            <div class="home-task-banner">
+              <span id="communityStatusText">Willkommen in der 🏫 Schule! Sprich dein Praktikum ab oder löse die Tafel.</span>
+            </div>
+            <canvas id="communityCanvas" width="860" height="470"></canvas>
+            <div class="home-walk-pad">
+              <button type="button" id="communityWalkLeftBtn" class="walk-pad-btn" aria-label="Nach links gehen">◀ Links</button>
+              <button type="button" id="communityWalkUpBtn" class="walk-pad-btn" aria-label="Nach hinten gehen">▲ Hoch</button>
+              <button type="button" id="communityActionBtn" class="walk-pad-btn walk-pad-action" aria-label="Praktikum absprechen">💼 Praktikum</button>
+              <button type="button" id="communityWalkDownBtn" class="walk-pad-btn" aria-label="Nach vorne gehen">▼ Runter</button>
+              <button type="button" id="communityWalkRightBtn" class="walk-pad-btn" aria-label="Nach rechts gehen">Rechts ▶</button>
+            </div>
+          </div>
+
+          <div class="home-nav-row ice-nav-row">
+            <button type="button" id="communityBackTownBtn" class="btn btn-town">🚪 Raus in die Traumstadt</button>
+            <button type="button" id="communityToHomeBtn" class="btn btn-home">🏡 Mein Haus &amp; Garten</button>
+          </div>
+        </div>
+
+        <aside class="ice-menu-column community-side-column">
+          <div class="ice-station-tabs">
+            <button type="button" id="communityModeSchoolBtn" class="home-tab-btn active">🏫 Schule</button>
+            <button type="button" id="communityModeShelterBtn" class="home-tab-btn">🐶 Tierheim</button>
+          </div>
+          <div id="communityQuickActions" class="community-quick-actions"></div>
+          <div id="communityPraktikumBox" class="station-praktikum-box"></div>
+          <div id="communityTalkMount"></div>
         </aside>
       </div>
     </div>

@@ -11,6 +11,7 @@ export const State = {
   CLINIC: 'CLINIC',
   FLEAMARKET: 'FLEAMARKET',
   STATION: 'STATION',
+  COMMUNITY: 'COMMUNITY',
   GAME: 'GAME'
 };
 
@@ -31,6 +32,7 @@ export class StateManager {
     this.clinicScreen = document.getElementById('clinic-screen');
     this.fleamarketScreen = document.getElementById('fleamarket-screen');
     this.stationScreen = document.getElementById('station-screen');
+    this.communityScreen = document.getElementById('community-screen');
     this.gameScreen = document.getElementById('game-screen');
   }
 
@@ -65,6 +67,7 @@ export class StateManager {
     if (this.clinicScreen) this.clinicScreen.classList.add('hidden');
     if (this.fleamarketScreen) this.fleamarketScreen.classList.add('hidden');
     if (this.stationScreen) this.stationScreen.classList.add('hidden');
+    if (this.communityScreen) this.communityScreen.classList.add('hidden');
     if (this.gameScreen) this.gameScreen.classList.add('hidden');
 
     if (this.editorScreen) this.editorScreen.classList.remove('active');
@@ -79,6 +82,7 @@ export class StateManager {
     if (this.clinicScreen) this.clinicScreen.classList.remove('active');
     if (this.fleamarketScreen) this.fleamarketScreen.classList.remove('active');
     if (this.stationScreen) this.stationScreen.classList.remove('active');
+    if (this.communityScreen) this.communityScreen.classList.remove('active');
     if (this.gameScreen) this.gameScreen.classList.remove('active');
 
     switch (this.currentState) {
@@ -152,6 +156,12 @@ export class StateManager {
         if (this.stationScreen) {
           this.stationScreen.classList.remove('hidden');
           this.stationScreen.classList.add('active');
+        }
+        break;
+      case State.COMMUNITY:
+        if (this.communityScreen) {
+          this.communityScreen.classList.remove('hidden');
+          this.communityScreen.classList.add('active');
         }
         break;
       case State.GAME:

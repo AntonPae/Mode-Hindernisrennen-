@@ -374,6 +374,16 @@ export function setupHomeScreen(stateManager) {
     return HomeManager.hasItem('expansions', room.unlockItem);
   }
 
+  function getRoommateSleepRoom(rmLife) {
+    if (!rmLife || rmLife.activity !== 'sleeping') return null;
+    if (rmLife.sleepRoom) {
+      if (rmLife.sleepRoom === 'roommate_room' && HomeManager.hasRoommateRoom()) return 'roommate_room';
+      if (rmLife.sleepRoom === 'bedroom' && HomeManager.hasItem('expansions', 'bedroom')) return 'bedroom';
+      if (rmLife.sleepRoom === 'living_room') return 'living_room';
+    }
+    return HomeManager.hasRoommateRoom() ? 'roommate_room' : 'living_room';
+  }
+
   function switchRoom(roomId, entryX = null) {
     const room = ROOMS.find((r) => r.id === roomId);
     if (!room) return false;
@@ -398,12 +408,20 @@ export function setupHomeScreen(stateManager) {
     player.pose = 'idle';
     player.poseTimer = 0;
     const rmLife = SocialManager.getRoommateLife();
-    roommateAgent.x = roomId === 'garden' ? 355 : roomId === 'kitchen' ? 355 : roomId === 'bedroom' ? 425 : roomId === 'roommate_room' ? 390 : 465;
-    roommateAgent.z = 4;
-    roommateAgent.targetX = null;
-    roommateAgent.sitting = false;
-    roommateAgent.sleeping = rmLife?.activity === 'sleeping';
-    roommateAgent.pose = roommateAgent.sleeping ? 'sleep' : 'idle';
+    const rmSleepRoom = getRoommateSleepRoom(rmLife);
+    if (rmSleepRoom) {
+      roommateAgent.targetX = null;
+      roommateAgent.sitting = false;
+      roommateAgent.sleeping = true;
+      roommateAgent.pose = 'sleep';
+    } else {
+      roommateAgent.x = roomId === 'garden' ? 355 : roomId === 'kitchen' ? 355 : roomId === 'bedroom' ? 425 : roomId === 'roommate_room' ? 390 : 465;
+      roommateAgent.z = 4;
+      roommateAgent.targetX = null;
+      roommateAgent.sitting = false;
+      roommateAgent.sleeping = false;
+      roommateAgent.pose = 'idle';
+    }
     roommateAgent.strollTimer = 95;
     petFollowers.reset(player.x, canvas ? canvas.height - 54 : 336);
     if (petRoomBar) {
@@ -436,18 +454,20 @@ export function setupHomeScreen(stateManager) {
     const stayingCount = HomeManager.getStayingPets().length;
     const rm = SocialManager.getRoommate();
     const rmLife = rm ? SocialManager.getRoommateLife() : null;
+    const rmSleepRoom = getRoommateSleepRoom(rmLife);
     roomTabsEl.innerHTML = '';
     ROOMS.forEach((room) => {
       const unlocked = isRoomUnlocked(room);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `home-room-tab${activeRoom === room.id ? ' active' : ''}${!unlocked ? ' locked' : ''}`;
+      const sleepTag = rmSleepRoom === room.id ? ' 💤' : '';
       if (room.id === 'pet_room' && unlocked && stayingCount > 0) {
         btn.textContent = `${room.label} (${stayingCount})`;
       } else if (room.id === 'roommate_room') {
         const baseName = rm ? `${rm.name}s Zimmer` : 'WG-Zimmer';
         if (unlocked) {
-          btn.textContent = `🛏️ ${baseName}${rmLife?.activity === 'sleeping' ? ' 💤' : ''}`;
+          btn.textContent = `🛏️ ${baseName}${sleepTag}`;
         } else {
           btn.textContent = `🔒 ${baseName}`;
         }
@@ -455,7 +475,7 @@ export function setupHomeScreen(stateManager) {
         const baseBath = rm ? `Bad (Du & ${rm.name})` : 'Unser Bad';
         btn.textContent = unlocked ? `🛁 ${baseBath}` : `🔒 ${baseBath}`;
       } else {
-        btn.textContent = unlocked ? room.label : `🔒 ${room.label.replace(/^[^\s]+\s/, '')}`;
+        btn.textContent = unlocked ? `${room.label}${sleepTag}` : `🔒 ${room.label.replace(/^[^\s]+\s/, '')}`;
       }
       btn.addEventListener('click', () => switchRoom(room.id));
       roomTabsEl.appendChild(btn);
@@ -542,7 +562,12 @@ export function setupHomeScreen(stateManager) {
             rmStatusBadge.textContent = `💼 Arbeitet (${rm.jobPlace || 'Stadt'})`;
           } else if (rmLife.activity === 'sleeping') {
             rmStatusBadge.classList.add('is-sleeping');
-            rmStatusBadge.textContent = HomeManager.hasRoommateRoom() ? '😴 Schläft im Zimmer' : '😴 Schläft';
+            const sr = getRoommateSleepRoom(rmLife);
+            rmStatusBadge.textContent = sr === 'roommate_room'
+              ? '😴 Schläft im WG-Zimmer'
+              : sr === 'bedroom'
+                ? '😴 Schläft im Schlafzimmer'
+                : '😴 Schläft auf dem Sofa';
           } else if (rmLife.activity === 'eating') {
             rmStatusBadge.textContent = '🍽️ Isst gerade';
           } else if (rmLife.activity === 'drinking') {
@@ -894,11 +919,12 @@ export function setupHomeScreen(stateManager) {
     } else {
       if (activeRoom !== 'living_room') switchRoom('living_room', 175);
       const hasSofa = HomeManager.hasItem('furniture', 'sofa');
+      const floorBase = (canvas ? canvas.height : 390) - 66;
       const spot = {
         room: 'living_room',
-        approachX: 145,
-        bedX: 168,
-        bedY: 294,
+        approachX: 168,
+        bedX: 204,
+        bedY: floorBase - 20,
         facing: 1,
         isDreamBed: HomeManager.hasItem('furniture', 'bed'),
         label: hasSofa ? 'Kuschel-Sofa' : 'Ruhebett'
@@ -1027,7 +1053,7 @@ export function setupHomeScreen(stateManager) {
 
   if (rmSleepBtn) {
     rmSleepBtn.addEventListener('click', () => {
-      const res = SocialManager.toggleRoommateSleep();
+      const res = SocialManager.toggleRoommateSleep({ preferredRoom: activeRoom });
       if (!res.ok) {
         if (res.reason === 'working') {
           showToast(`💼 ${res.person.name} ist gerade bei der Arbeit!`, 'info');
@@ -1036,12 +1062,18 @@ export function setupHomeScreen(stateManager) {
       }
       roommateAgent.sleeping = res.sleeping;
       roommateAgent.sitting = false;
+      roommateAgent.targetX = null;
       roommateAgent.pose = res.sleeping ? 'sleep' : 'idle';
       roommateAgent.speechText = res.sleeping ? '😴 Gute Nacht!' : '☀️ Schön ausgeschlafen!';
       roommateAgent.speechTimer = 130;
       updateUI();
       renderRoomTabs();
-      showToast(res.sleeping ? `😴 ${res.person.name} legt sich schlafen.` : `☀️ ${res.person.name} ist wieder wach!`, 'info');
+      const whereTxt = res.sleepRoom === 'roommate_room'
+        ? 'in ihrem WG-Zimmer'
+        : res.sleepRoom === 'bedroom'
+          ? 'im Schlafzimmer'
+          : 'auf dem Sofa';
+      showToast(res.sleeping ? `😴 ${res.person.name} schläft jetzt gemütlich ${whereTxt}.` : `☀️ ${res.person.name} ist wieder wach!`, 'info');
     });
   }
 
@@ -1388,10 +1420,16 @@ export function setupHomeScreen(stateManager) {
         }
       }
 
-      // 2c-b. Tap directly on Roommate at Home to talk!
+      // 2c-b. Tap directly on Roommate at Home to talk (don't wake her if sleeping!)
       if (roommateHotspot && Math.hypot(cx - roommateHotspot.x, cy - roommateHotspot.y) <= roommateHotspot.r) {
         const rm = SocialManager.getRoommate();
         if (rm) {
+          if (roommateAgent.sleeping) {
+            roommateAgent.speechText = '😴 Zzz… lass mich noch schlummern 💤';
+            roommateAgent.speechTimer = 120;
+            showToast(`😴 ${rm.name} schläft tief und fest (mit „☀️ Wecken“ kannst du sie aufwecken).`, 'info');
+            return;
+          }
           standUpIfNeeded(false);
           const standX = Math.max(60, Math.min(canvas.width - 60, roommateHotspot.x + (player.x < roommateHotspot.x ? -44 : 44)));
           player.targetX = standX;
@@ -1849,7 +1887,7 @@ export function setupHomeScreen(stateManager) {
         roommateAgent.sitting = false;
         roommateAgent.targetX = null;
         roommateAgent.pose = 'idle';
-      } else if (player.sleepingAt || rmLife.activity === 'sleeping') {
+      } else if (rmLife.activity === 'sleeping') {
         roommateAgent.sleeping = true;
         roommateAgent.sitting = false;
         roommateAgent.targetX = null;
@@ -1991,36 +2029,34 @@ export function setupHomeScreen(stateManager) {
     // Roommate Character living with you in the house!
     roommateHotspot = null;
     if (activeRoommate && rmLife) {
-      const sleepingInOwnRoom =
-        rmLife.activity === 'sleeping' &&
-        !player.sleepingAt &&
-        HomeManager.hasRoommateRoom() &&
-        activeRoom !== 'roommate_room';
+      const rmSleepRoom = getRoommateSleepRoom(rmLife);
+      const sleepingInAnotherRoom = Boolean(rmSleepRoom && activeRoom !== rmSleepRoom);
 
       if (rmLife.activity === 'working') {
-        drawFloatingHint(ctx, w - 108, 28, `💼 ${activeRoommate.name} arbeitet…`, '#0284c7');
-      } else if (sleepingInOwnRoom) {
-        drawFloatingHint(ctx, w - 122, 28, `😴 ${activeRoommate.name} schläft im Zimmer`, '#4f46e5');
+        drawFloatingHint(ctx, w - 115, 28, `💼 ${activeRoommate.name} arbeitet…`, '#0284c7');
+      } else if (sleepingInAnotherRoom) {
+        const whereHint = rmSleepRoom === 'roommate_room'
+          ? 'WG-Zimmer'
+          : rmSleepRoom === 'bedroom'
+            ? 'Schlafzimmer'
+            : 'Sofa';
+        drawFloatingHint(ctx, w - 135, 28, `😴 ${activeRoommate.name} schläft (${whereHint})`, '#4f46e5');
       } else {
         let rmX = roommateAgent.x;
         let rmY = floorY + 12 + roommateAgent.z;
         let rmFacing = roommateAgent.facing;
         if (roommateAgent.sleeping) {
           if (activeRoom === 'roommate_room') {
-            rmX = 495;
+            rmX = 488;
             rmY = floorY - 42;
             rmFacing = -1;
           } else if (activeRoom === 'bedroom') {
-            rmX = 248;
-            rmY = floorY - 40;
-            rmFacing = 1;
-          } else if (activeRoom === 'living_room') {
-            rmX = 114;
-            rmY = floorY - 26;
+            rmX = 302;
+            rmY = floorY - 46;
             rmFacing = 1;
           } else {
-            rmX = Math.max(75, charX - 68);
-            rmY = charY;
+            rmX = 204;
+            rmY = (player.sleepingAt && player.sleepingAt.room === 'living_room') ? floorY - 28 : floorY - 20;
             rmFacing = 1;
           }
         }
@@ -2036,7 +2072,9 @@ export function setupHomeScreen(stateManager) {
         });
         ctx.restore();
 
-        roommateHotspot = { x: rmX, y: rmY - 38, r: 44 };
+        roommateHotspot = roommateAgent.sleeping
+          ? { x: rmX - 36 * rmFacing, y: rmY - 14, r: 54 }
+          : { x: rmX, y: rmY - 38, r: 44 };
 
         if (roommateAgent.sleeping) {
           const zFloat = Math.sin((animFrame + 20) * 0.08) * 4;
@@ -2044,12 +2082,12 @@ export function setupHomeScreen(stateManager) {
           ctx.font = '800 13px "Outfit", sans-serif';
           ctx.fillStyle = '#4f46e5';
           ctx.textAlign = 'center';
-          ctx.fillText('Z z z 💤', rmX + 44, rmY - 34 + zFloat);
+          ctx.fillText('Z z z 💤', rmX - 24 * rmFacing, rmY - 36 + zFloat);
           ctx.restore();
         }
 
         if (roommateAgent.speechTimer > 0 && roommateAgent.speechText) {
-          drawCanvasSpeechBubble(ctx, rmX, rmY - (roommateAgent.sleeping ? 44 : 112), roommateAgent.speechText, {
+          drawCanvasSpeechBubble(ctx, roommateAgent.sleeping ? rmX - 28 * rmFacing : rmX, rmY - (roommateAgent.sleeping ? 44 : 112), roommateAgent.speechText, {
             accent: '#10b981',
             maxX: w - 10
           });
@@ -2466,51 +2504,56 @@ export function setupHomeScreen(stateManager) {
       ctx.fill();
     }
 
-    // Tufted Velvet Sofa OR Starter Cozy Daybed (clickable to rest / sleep!)
+    // Tufted Velvet Sofa OR Starter Cozy Daybed (positioned clear of the Stadt archway!)
     if (HomeManager.hasItem('furniture', 'sofa')) {
-      const sofaG = ctx.createLinearGradient(70, floorY - 62, 200, floorY);
+      const sofaG = ctx.createLinearGradient(94, floorY - 62, 238, floorY);
       sofaG.addColorStop(0, '#f472b6');
       sofaG.addColorStop(1, '#be185d');
       ctx.fillStyle = sofaG;
       ctx.beginPath();
-      ctx.roundRect(70, floorY - 56, 136, 46, [14, 14, 6, 6]);
+      ctx.roundRect(94, floorY - 56, 144, 46, [14, 14, 6, 6]);
       ctx.fill();
       ctx.fillStyle = '#fbcfe8';
       ctx.beginPath();
-      ctx.roundRect(84, floorY - 38, 52, 22, [8]);
-      ctx.roundRect(140, floorY - 38, 52, 22, [8]);
+      ctx.roundRect(108, floorY - 38, 56, 22, [8]);
+      ctx.roundRect(168, floorY - 38, 56, 22, [8]);
+      ctx.fill();
+      // Cozy Throw Pillow on left headrest
+      ctx.fillStyle = '#fff1f2';
+      ctx.beginPath();
+      ctx.roundRect(104, floorY - 48, 30, 14, [6]);
       ctx.fill();
       // Sofa legs
       ctx.fillStyle = '#d97706';
-      ctx.fillRect(78, floorY - 10, 8, 10);
-      ctx.fillRect(188, floorY - 10, 8, 10);
+      ctx.fillRect(102, floorY - 10, 8, 10);
+      ctx.fillRect(222, floorY - 10, 8, 10);
 
       sleepHotspots.push({
-        x: 68, y: floorY - 58, w: 140, h: 60,
-        approachX: 145, bedX: 168, bedY: floorY - 26, facing: 1,
+        x: 92, y: floorY - 58, w: 148, h: 60,
+        approachX: 168, bedX: 204, bedY: floorY - 20, facing: 1,
         room: 'living_room', isDreamBed: HomeManager.hasItem('furniture', 'bed'), label: 'Kuschel-Sofa'
       });
     } else {
       // Starter Cozy Daybed / Ruhe-Sofa so every player can sleep right away
       ctx.fillStyle = '#e2e8f0';
       ctx.beginPath();
-      ctx.roundRect(76, floorY - 36, 126, 28, [10]);
+      ctx.roundRect(96, floorY - 36, 140, 28, [10]);
       ctx.fill();
       ctx.fillStyle = '#f9a8d4';
       ctx.beginPath();
-      ctx.roundRect(108, floorY - 38, 90, 24, [8]);
+      ctx.roundRect(128, floorY - 38, 102, 24, [8]);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.roundRect(82, floorY - 46, 30, 14, [6]);
+      ctx.roundRect(102, floorY - 46, 32, 14, [6]);
       ctx.fill();
       ctx.fillStyle = '#d97706';
-      ctx.fillRect(84, floorY - 8, 7, 8);
-      ctx.fillRect(188, floorY - 8, 7, 8);
+      ctx.fillRect(104, floorY - 8, 7, 8);
+      ctx.fillRect(222, floorY - 8, 7, 8);
 
       sleepHotspots.push({
-        x: 74, y: floorY - 48, w: 130, h: 50,
-        approachX: 145, bedX: 168, bedY: floorY - 26, facing: 1,
+        x: 94, y: floorY - 48, w: 144, h: 50,
+        approachX: 168, bedX: 204, bedY: floorY - 20, facing: 1,
         room: 'living_room', isDreamBed: HomeManager.hasItem('furniture', 'bed'), label: 'Ruhebett'
       });
     }
@@ -2519,13 +2562,13 @@ export function setupHomeScreen(stateManager) {
     if (HomeManager.hasItem('furniture', 'piano')) {
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.roundRect(230, floorY - 72, 84, 72, [8, 8, 0, 0]);
+      ctx.roundRect(274, floorY - 72, 80, 72, [8, 8, 0, 0]);
       ctx.fill();
       ctx.fillStyle = '#f472b6';
-      ctx.fillRect(236, floorY - 38, 72, 10);
+      ctx.fillRect(280, floorY - 38, 68, 10);
       ctx.fillStyle = '#1e1b4b';
       for (let k = 0; k < 6; k++) {
-        ctx.fillRect(240 + k * 11, floorY - 38, 5, 6);
+        ctx.fillRect(283 + k * 10, floorY - 38, 5, 6);
       }
     }
 
@@ -2533,11 +2576,11 @@ export function setupHomeScreen(stateManager) {
     if (HomeManager.hasItem('furniture', 'gaming_setup')) {
       ctx.fillStyle = '#312e81';
       ctx.beginPath();
-      ctx.roundRect(355, floorY - 46, 86, 46, [6, 6, 0, 0]);
+      ctx.roundRect(364, floorY - 46, 82, 46, [6, 6, 0, 0]);
       ctx.fill();
       ctx.fillStyle = '#38bdf8';
       ctx.beginPath();
-      ctx.roundRect(374, floorY - 82, 48, 30, [4]);
+      ctx.roundRect(381, floorY - 82, 48, 30, [4]);
       ctx.fill();
     }
 
@@ -2545,29 +2588,29 @@ export function setupHomeScreen(stateManager) {
     if (HomeManager.hasItem('furniture', 'dj_booth')) {
       ctx.fillStyle = '#7e22ce';
       ctx.beginPath();
-      ctx.roundRect(450, floorY - 52, 82, 52, [8, 8, 0, 0]);
+      ctx.roundRect(454, floorY - 52, 74, 52, [8, 8, 0, 0]);
       ctx.fill();
       ctx.fillStyle = '#1e1b4b';
       ctx.beginPath();
-      ctx.arc(474, floorY - 54, 12, 0, Math.PI * 2);
-      ctx.arc(508, floorY - 54, 12, 0, Math.PI * 2);
+      ctx.arc(475, floorY - 54, 11, 0, Math.PI * 2);
+      ctx.arc(507, floorY - 54, 11, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Indoor Monstera Plant
+    // Indoor Monstera Plant (cozy beside the sofa, clear of Stadt doorway!)
     if (HomeManager.hasItem('decor', 'plant')) {
       ctx.fillStyle = '#f9a8d4';
       ctx.beginPath();
-      ctx.moveTo(42, floorY - 30);
-      ctx.lineTo(66, floorY - 30);
-      ctx.lineTo(62, floorY);
-      ctx.lineTo(46, floorY);
+      ctx.moveTo(244, floorY - 30);
+      ctx.lineTo(266, floorY - 30);
+      ctx.lineTo(262, floorY);
+      ctx.lineTo(248, floorY);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = '#10b981';
       [-0.5, 0, 0.5].forEach((a) => {
         ctx.save();
-        ctx.translate(54, floorY - 34);
+        ctx.translate(255, floorY - 34);
         ctx.rotate(a);
         ctx.beginPath();
         ctx.ellipse(0, -14, 7, 15, 0, 0, Math.PI * 2);
@@ -3351,7 +3394,7 @@ export function setupHomeScreen(stateManager) {
 
     sleepHotspots.push({
       x: 400, y: floorY - 114, w: 204, h: 112,
-      approachX: 465, bedX: 495, bedY: floorY - 42, facing: -1,
+      approachX: 465, bedX: 488, bedY: floorY - 42, facing: -1,
       room: 'roommate_room', isDreamBed: true, label: `${rm ? `${rm.name}s` : 'WG-'}Bett`
     });
 
@@ -4343,11 +4386,12 @@ export function setupHomeScreen(stateManager) {
 
   function drawFloatingHint(ctx, x, y, text, bgColor) {
     ctx.save();
+    ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+    const pillW = Math.max(64, Math.ceil(ctx.measureText(text).width) + 22);
     ctx.fillStyle = bgColor;
     ctx.beginPath();
-    ctx.roundRect(x - 32, y - 14, 64, 24, [12]);
+    ctx.roundRect(x - pillW / 2, y - 14, pillW, 24, [12]);
     ctx.fill();
-    ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

@@ -95,21 +95,34 @@ export function setupBankScreen(stateManager) {
   const holdPad = { left: false, right: false, up: false, down: false };
 
   const talkPanel = mountTalkPanel({
-    mountId: 'bankTalkMount',
+    mountEl: document.getElementById('bankTalkMount'),
     getTargets: () => [
       { id: BANKER.id, name: BANKER.name, icon: BANKER.icon, role: BANKER.role, kind: 'shopkeeper' }
     ],
-    getSceneContext: () => ({ scene: 'bank', bankBalance: BankManager.getBalance() }),
-    onPersonReply: (target, res, spokenText) => {
-      player.speechText = spokenText;
+    onTalkPerson: async (target, phrase) => {
+      player.speechText = phrase;
       player.speechTimer = 120;
+      bankerBubble = '💭 …';
+      bankerBubbleTimer = 90;
+      const res = await askPersonAI(target, phrase, {
+        scene: 'bank',
+        bankBalance: BankManager.getBalance()
+      });
+      if (!res.ok) {
+        const errMsg = `⚠️ ${target.name} konnte nicht antworten (${res.error})`;
+        bankerBubble = 'Gerade viel los!';
+        bankerBubbleTimer = 120;
+        talkPanel.refresh(errMsg);
+        return;
+      }
       bankerBubble = res.bubble;
       bankerBubbleTimer = 160;
+      talkPanel.refresh(`${target.icon} ${target.name}: „${res.reply}“`);
     },
-    onPetCommand: (_petId, petMeta, text) => {
-      player.speechText = text;
+    onCommandPet: (_target, payload) => {
+      player.speechText = payload?.text || '';
       player.speechTimer = 105;
-      if (statusEl) statusEl.textContent = `${petMeta.icon} ${petMeta.name} wartet brav in der Bank!`;
+      if (statusEl) statusEl.textContent = '🐾 Dein Tier wartet brav in der Bank!';
     }
   });
 

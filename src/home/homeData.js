@@ -252,6 +252,7 @@ function getDefaultHomeState() {
       ticksSinceSickCheck: 0
     },
     activeTransport: null,
+    raceTransport: null,
     raceMountId: null,
     companionPets: [],
     sittingCompanions: [],
@@ -281,6 +282,13 @@ export const HomeManager = {
           sickPets: { ...(parsed.health?.sickPets || {}) }
         },
         activeTransport: parsed.activeTransport && parsed.activeTransport.id ? parsed.activeTransport : null,
+        raceTransport: parsed.raceTransport === 'foot'
+          ? 'foot'
+          : (parsed.raceTransport && parsed.raceTransport.id
+            ? parsed.raceTransport
+            : (parsed.activeTransport && parsed.activeTransport.id
+              ? parsed.activeTransport
+              : (parsed.raceMountId ? { kind: 'mount', id: parsed.raceMountId } : null))),
         raceMountId: parsed.raceMountId !== undefined
           ? (parsed.raceMountId || null)
           : (parsed.activeTransport?.kind === 'mount' ? parsed.activeTransport.id : null),
@@ -367,6 +375,7 @@ export const HomeManager = {
     const state = this.getState();
     if (!kind || !id) {
       state.activeTransport = null;
+      state.raceTransport = 'foot';
       state.raceMountId = null;
       this.saveState(state);
       window.dispatchEvent(new CustomEvent('runner:transport-updated', { detail: null }));
@@ -375,39 +384,70 @@ export const HomeManager = {
     const cat = kind === 'mount' ? 'mounts' : 'vehicles';
     if (!this.hasItem(cat, id)) return state.activeTransport;
     state.activeTransport = { kind, id };
-    if (kind === 'mount') {
-      state.raceMountId = id;
-    }
+    state.raceTransport = { kind, id };
+    state.raceMountId = kind === 'mount' ? id : null;
     this.saveState(state);
     window.dispatchEvent(new CustomEvent('runner:transport-updated', { detail: state.activeTransport }));
     return state.activeTransport;
   },
 
-  getRaceMountId() {
+  getRaceTransport() {
     const state = this.getState();
+    if (state.raceTransport === 'foot') return null;
+    const rt = state.raceTransport;
+    if (rt && rt.id) {
+      if (rt.kind === 'mount' && this.hasItem('mounts', rt.id)) return rt;
+      if (rt.kind === 'vehicle' && this.hasItem('vehicles', rt.id)) return rt;
+    }
+    const active = this.getActiveTransport();
+    if (active) return active;
     if (state.raceMountId && this.hasItem('mounts', state.raceMountId)) {
-      return state.raceMountId;
+      return { kind: 'mount', id: state.raceMountId };
+    }
+    const ownedVehicles = state.owned?.vehicles || [];
+    if (ownedVehicles.length > 0) {
+      const lastVeh = ownedVehicles[ownedVehicles.length - 1];
+      if (this.hasItem('vehicles', lastVeh)) return { kind: 'vehicle', id: lastVeh };
+    }
+    const ownedMounts = state.owned?.mounts || [];
+    if (ownedMounts.length > 0) {
+      const lastMount = ownedMounts[ownedMounts.length - 1];
+      if (this.hasItem('mounts', lastMount)) return { kind: 'mount', id: lastMount };
     }
     return null;
   },
 
-  setRaceMountId(mountId) {
+  setRaceTransport(kind, id) {
     const state = this.getState();
-    if (!mountId) {
+    if (!kind || !id || kind === 'foot') {
+      state.raceTransport = 'foot';
       state.raceMountId = null;
-      if (state.activeTransport?.kind === 'mount') {
-        state.activeTransport = null;
-      }
       this.saveState(state);
-      window.dispatchEvent(new CustomEvent('runner:transport-updated', { detail: state.activeTransport }));
+      window.dispatchEvent(new CustomEvent('runner:transport-updated', { detail: null }));
       return null;
     }
-    if (!this.hasItem('mounts', mountId)) return this.getRaceMountId();
-    state.raceMountId = mountId;
-    state.activeTransport = { kind: 'mount', id: mountId };
+    const cat = kind === 'mount' ? 'mounts' : 'vehicles';
+    if (!this.hasItem(cat, id)) return this.getRaceTransport();
+    const tr = { kind, id };
+    state.raceTransport = tr;
+    state.activeTransport = tr;
+    state.raceMountId = kind === 'mount' ? id : null;
     this.saveState(state);
-    window.dispatchEvent(new CustomEvent('runner:transport-updated', { detail: state.activeTransport }));
-    return mountId;
+    window.dispatchEvent(new CustomEvent('runner:transport-updated', { detail: tr }));
+    return tr;
+  },
+
+  getRaceMountId() {
+    const tr = this.getRaceTransport();
+    return tr?.kind === 'mount' ? tr.id : null;
+  },
+
+  setRaceMountId(mountId) {
+    if (!mountId) {
+      return this.setRaceTransport(null, null);
+    }
+    const res = this.setRaceTransport('mount', mountId);
+    return res?.id || null;
   },
 
   getCompanionPets() {
@@ -638,13 +678,14 @@ export const HomeManager = {
     const basePrice = this.getEffectivePrice(category, item);
     const price = (typeof customPrice === 'number' && customPrice > 0) ? customPrice : basePrice;
     const payOnCredit = Boolean(options?.payOnCredit);
+    const debtOnly = Boolean(options?.debtOnly) && payOnCredit;
 
     if (item.isConsumable) {
       const coins = ShopManager.getCoins();
       if (coins < price && !payOnCredit) {
         return { ok: false, reason: 'insufficient_funds', missing: price - coins, item, price };
       }
-      const usedCash = Math.min(coins, price);
+      const usedCash = debtOnly ? 0 : Math.min(coins, price);
       const debtIncurred = Math.max(0, price - usedCash);
       ShopManager.setCoins(coins - usedCash);
       state.inventory[item.key] = (state.inventory[item.key] || 0) + item.amount;
@@ -661,7 +702,7 @@ export const HomeManager = {
       return { ok: false, reason: 'insufficient_funds', missing: price - coins, item, price };
     }
 
-    const usedCash = Math.min(coins, price);
+    const usedCash = debtOnly ? 0 : Math.min(coins, price);
     const debtIncurred = Math.max(0, price - usedCash);
     ShopManager.setCoins(coins - usedCash);
     if (!Array.isArray(state.owned[category])) state.owned[category] = [];
@@ -673,9 +714,12 @@ export const HomeManager = {
 
     if (category === 'mounts') {
       state.activeTransport = { kind: 'mount', id: itemId };
+      state.raceTransport = { kind: 'mount', id: itemId };
       state.raceMountId = itemId;
     } else if (category === 'vehicles') {
       state.activeTransport = { kind: 'vehicle', id: itemId };
+      state.raceTransport = { kind: 'vehicle', id: itemId };
+      state.raceMountId = null;
     }
 
     this.saveState(state);
@@ -714,7 +758,20 @@ export const HomeManager = {
       state.needs.petCare = 80;
     }
 
+    if (pick.category === 'mounts') {
+      state.activeTransport = { kind: 'mount', id: pick.item.id };
+      state.raceTransport = { kind: 'mount', id: pick.item.id };
+      state.raceMountId = pick.item.id;
+    } else if (pick.category === 'vehicles') {
+      state.activeTransport = { kind: 'vehicle', id: pick.item.id };
+      state.raceTransport = { kind: 'vehicle', id: pick.item.id };
+      state.raceMountId = null;
+    }
+
     this.saveState(state);
+    if (pick.category === 'mounts' || pick.category === 'vehicles') {
+      window.dispatchEvent(new CustomEvent('runner:transport-updated', { detail: state.activeTransport }));
+    }
     return { ok: true, category: pick.category, item: pick.item, remainingCoins: ShopManager.getCoins() };
   },
 

@@ -18,9 +18,14 @@ function getAiClient(): GoogleGenAI | null {
   }
   return new GoogleGenAI({
     apiKey: apiKey.trim(),
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+    httpOptions: {
+      headers: { 'User-Agent': 'aistudio-build' },
+      timeout: 7000
+    }
   });
 }
+
+let hydrogenQuotaBlockedUntil = 0;
 
 function buildNpcSystemInstruction(target: any, context: any): string {
   const name = target?.name || 'Nachbar';
@@ -71,6 +76,69 @@ function buildNpcSystemInstruction(target: any, context: any): string {
   ].filter(Boolean).join('\n');
 }
 
+function normalizeChatContents(history: any, cleanMessage: string) {
+  const rawList = Array.isArray(history) ? history.slice(-8) : [];
+  const normalized: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
+
+  for (const m of rawList) {
+    if (!m || (m.role !== 'user' && m.role !== 'model') || typeof m.text !== 'string') continue;
+    const text = m.text.trim();
+    if (!text) continue;
+    if (normalized.length === 0 && m.role === 'model') continue;
+    const prev = normalized[normalized.length - 1];
+    if (prev && prev.role === m.role) {
+      prev.parts[0].text = `${prev.parts[0].text}\n${text}`;
+    } else {
+      normalized.push({ role: m.role, parts: [{ text }] });
+    }
+  }
+
+  while (normalized.length > 0 && normalized[normalized.length - 1].role === 'user') {
+    normalized.pop();
+  }
+
+  normalized.push({ role: 'user', parts: [{ text: cleanMessage }] });
+  return normalized;
+}
+
+function getErrorStatus(err: any): number {
+  if (typeof err?.status === 'number') return err.status;
+  if (typeof err?.error?.code === 'number') return err.error.code;
+  if (typeof err?.code === 'number') return err.code;
+  const msg = String(err?.message || '');
+  if (msg.includes('503') || msg.includes('UNAVAILABLE')) return 503;
+  if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) return 429;
+  if (msg.includes('504') || msg.includes('DEADLINE_EXCEEDED')) return 504;
+  if (msg.includes('502')) return 502;
+  if (msg.includes('500') || msg.includes('INTERNAL')) return 500;
+  return 500;
+}
+
+function isTransientGeminiError(err: any): boolean {
+  const status = getErrorStatus(err);
+  if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+    return true;
+  }
+  const msg = String(err?.message || '').toUpperCase();
+  return /UNAVAILABLE|RESOURCE_EXHAUSTED|INTERNAL|DEADLINE_EXCEEDED|OVERLOADED|HIGH DEMAND|FETCH FAILED|ECONNRESET|ETIMEDOUT|SOCKET|ABORT/.test(msg);
+}
+
+function parseModelJson(rawText: string): { reply?: string; agreesToMoveIn?: boolean } {
+  const cleaned = rawText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    const parsed = JSON.parse(cleaned);
+    if (parsed && typeof parsed === 'object') {
+      return parsed;
+    }
+  } catch {
+    // Fallback below when model outputs plain text
+  }
+  return { reply: cleaned, agreesToMoveIn: false };
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '512kb' }));
@@ -93,24 +161,13 @@ async function startServer() {
       return;
     }
 
-    const formattedHistory = Array.isArray(history)
-      ? history
-          .slice(-8)
-          .filter((m: any) => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string' && m.text.trim())
-          .map((m: any) => ({
-            role: m.role,
-            parts: [{ text: m.text.trim() }]
-          }))
-      : [];
-
-    const contents = [
-      ...formattedHistory,
-      { role: 'user', parts: [{ text: cleanMessage }] }
-    ];
-
+    const contents = normalizeChatContents(history, cleanMessage);
     const sysInstruction = buildNpcSystemInstruction(reqTarget, context);
-    const modelCandidates = ['gemini-4-hydrogen', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+    const modelCandidates = Date.now() < hydrogenQuotaBlockedUntil
+      ? ['gemini-3.1-flash-lite']
+      : ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
     let lastError: any = null;
+    let sawQuotaErr = Date.now() < hydrogenQuotaBlockedUntil;
 
     for (let i = 0; i < modelCandidates.length; i++) {
       const modelName = modelCandidates[i];
@@ -135,6 +192,8 @@ async function startServer() {
         };
         if (modelName === 'gemini-4-hydrogen') {
           reqConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+        } else if (modelName === 'gemini-3.1-flash-lite') {
+          reqConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
         }
         const response = await ai.models.generateContent({
           model: modelName,
@@ -143,16 +202,11 @@ async function startServer() {
         });
 
         const rawText = (response.text || '').trim();
-        let parsed: { reply?: string; agreesToMoveIn?: boolean } = {};
-        try {
-          parsed = JSON.parse(rawText);
-        } catch {
-          parsed = { reply: rawText, agreesToMoveIn: false };
-        }
+        const parsed = parseModelJson(rawText);
 
         let reply = (parsed.reply || '').trim();
         if (reply && Boolean(context?.isRoommate)) {
-          const safeName = String(name || reqTarget?.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const safeName = String(reqTarget?.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           const introRegex = new RegExp(
             `^(?:(?:hallo|hey|hi|huhu|guten\\s+tag|oh|na\\s+du)[\\s,!.]*)*(?:ich\\s+bin|mein\\s+name\\s+ist)\\s+${safeName}\\b[^.!?]*[.!?]?\\s*`,
             'i'
@@ -175,24 +229,37 @@ async function startServer() {
         return;
       } catch (err: any) {
         lastError = err;
-        const status = typeof err?.status === 'number' ? err.status : 500;
-        const isTransient = status === 503 || status === 429 || String(err?.message || '').includes('UNAVAILABLE');
-        console.warn(`[npc-chat] ${modelName} attempt ${i + 1} failed (${status}):`, err?.message || err);
-        if (isTransient && i < modelCandidates.length - 1) {
-          await new Promise((r) => setTimeout(r, 350));
+        const status = getErrorStatus(err);
+        const msgUpper = String(err?.message || '').toUpperCase();
+        if (status === 429 || msgUpper.includes('RESOURCE_EXHAUSTED') || msgUpper.includes('QUOTA')) {
+          sawQuotaErr = true;
+          if (modelName === 'gemini-4-hydrogen') {
+            hydrogenQuotaBlockedUntil = Date.now() + 120_000;
+          }
+        }
+        const transient = isTransientGeminiError(err);
+        console.warn(`[npc-chat] ${modelName} failed (${status}):`, err?.message || err);
+        if (transient && i < modelCandidates.length - 1) {
           continue;
         }
         break;
       }
     }
 
-    const status = typeof lastError?.status === 'number' ? lastError.status : 503;
-    const friendlyErr = status === 503 || String(lastError?.message || '').includes('UNAVAILABLE')
-      ? 'Der Gesprächs-Server ist gerade stark ausgelastet – bitte versuche es gleich noch einmal!'
-      : 'Die Antwort konnte gerade nicht geladen werden. Bitte versuche es gleich noch einmal!';
+    const status = getErrorStatus(lastError);
+    const errMsgUpper = String(lastError?.message || '').toUpperCase();
+    const isOverload = status === 503 || status === 504 || errMsgUpper.includes('UNAVAILABLE') || errMsgUpper.includes('DEADLINE_EXCEEDED');
+    const isQuotaErr = sawQuotaErr || status === 429 || errMsgUpper.includes('RESOURCE_EXHAUSTED') || errMsgUpper.includes('QUOTA');
+    const friendlyErr = isQuotaErr && isOverload
+      ? 'Das kostenlose Tageslimit ist heute aufgebraucht und der Ausweich-Dienst ist gerade überlastet. In „Settings > Secrets“ lässt sich ein Abrechnungs-API-Key wählen.'
+      : isQuotaErr
+        ? 'Das kostenlose Tageslimit der Gesprächs-KI wurde erreicht. In „Settings > Secrets“ lässt sich ein Abrechnungs-API-Key wählen.'
+        : isOverload
+          ? 'Der Gesprächs-Server ist gerade stark ausgelastet – bitte versuche es gleich noch einmal!'
+          : 'Die Antwort konnte gerade nicht geladen werden. Bitte versuche es gleich noch einmal!';
     res.status(status >= 400 && status < 600 ? status : 503).json({
       error: friendlyErr,
-      code: 'GEMINI_UPSTREAM_ERROR'
+      code: isQuotaErr ? 'GEMINI_QUOTA_EXCEEDED' : 'GEMINI_UPSTREAM_ERROR'
     });
   });
 

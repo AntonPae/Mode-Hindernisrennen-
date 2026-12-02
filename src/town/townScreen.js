@@ -17,7 +17,7 @@ import { BankManager } from '../economy/bankData.js';
 import { FestivalManager } from './festivalData.js';
 import { FleamarketManager } from './fleamarketData.js';
 
-const WORLD_WIDTH = 5645;
+const WORLD_WIDTH = 6275;
 const GARDEN_LEFT_X = 280;
 const GARDEN_RIGHT_X = 560;
 const LEFT_GATE_X = 280;
@@ -30,7 +30,7 @@ const LOWER_WALK_MIN_Y = 400;
 const LOWER_WALK_MAX_Y = 434;
 const GARDEN_PATH_MIN_Y = 286;
 const GARDEN_PATH_MAX_Y = 376;
-const CROSSWALK_XS = [1350, 1665, 1980, 2295, 2452, 2610, 2925, 3240, 3555, 3870, 4185, 4500, 4815, 5130, 5445];
+const CROSSWALK_XS = [1350, 1665, 1980, 2295, 2452, 2610, 2925, 3240, 3555, 3870, 4185, 4500, 4815, 5130, 5445, 5760, 6075];
 const CROSSWALK_HALF_W = 26;
 const RESIDENTIAL_NEIGHBORS = [
   {
@@ -249,9 +249,31 @@ export const TOWN_PLACES = [
     desc: 'Feuerwehr-Praktikum & großes rotes Löschfahrzeug!'
   },
   {
+    id: 'school',
+    label: '🏫 Schule',
+    x: 5130,
+    y: 266,
+    targetState: 'COMMUNITY',
+    placeType: 'school',
+    badge: 'Schule & Praktikum',
+    color: '#059669',
+    desc: 'Tafel-Rätsel lösen, lesen & mit Frau Sommer ein Praktikum absprechen!'
+  },
+  {
+    id: 'shelter',
+    label: '🐶 Tierheim',
+    x: 5445,
+    y: 266,
+    targetState: 'COMMUNITY',
+    placeType: 'shelter',
+    badge: 'Tiere & Praktikum',
+    color: '#0284c7',
+    desc: 'Wuschel, Mimi, Hoppel & Rex pflegen & mit Leo ein Praktikum absprechen!'
+  },
+  {
     id: 'parking',
     label: '🅿️ Parkplatz',
-    x: 5130,
+    x: 5760,
     y: 266,
     targetState: 'PARKING_LOT',
     badge: 'Einparken',
@@ -261,7 +283,7 @@ export const TOWN_PLACES = [
   {
     id: 'stadium',
     label: '🏃 Renn-Stadion',
-    x: 5445,
+    x: 6075,
     y: 266,
     targetState: 'BACKGROUND_SELECT',
     badge: 'Rennen starten',
@@ -501,6 +523,10 @@ export function setupTownScreen(stateManager) {
     }
     if (place.targetState === 'STATION') {
       stateManager.setState('STATION', { stationType: place.stationType || 'police', from: 'TOWN' });
+      return;
+    }
+    if (place.targetState === 'COMMUNITY') {
+      stateManager.setState('COMMUNITY', { placeType: place.placeType || 'school', from: 'TOWN' });
       return;
     }
     if (place.targetState === 'PARKING_LOT') {
@@ -1755,9 +1781,44 @@ export function setupTownScreen(stateManager) {
     ctx.fill();
     ctx.restore();
 
-    // 13. Stadt-Parkplatz (x: 5130)
+    // 13. Schule Traumstadt (x: 5130)
+    drawShoppingStreetStore({
+      x: 5130,
+      wall: '#fffbeb',
+      trim: '#059669',
+      awningA: '#10b981',
+      awningB: '#ffffff',
+      signText: '🏫 SCHULE TRAUMSTADT',
+      signColor: '#065f46',
+      windowItems: ['📝', '👩‍🏫', '📚']
+    });
+    // School bell gable badge
+    ctx.save();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(5130, 48, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🔔', 5130, 48);
+    ctx.restore();
+
+    // 14. Tierheim Traumstadt (x: 5445)
+    drawShoppingStreetStore({
+      x: 5445,
+      wall: '#f0f9ff',
+      trim: '#0284c7',
+      awningA: '#0ea5e9',
+      awningB: '#fef3c7',
+      signText: '🐶 TIERHEIM',
+      signColor: '#0c4a6e',
+      windowItems: ['🐶', '🐱', '🐰']
+    });
+
+    // 15. Stadt-Parkplatz (x: 5760)
     {
-      const px = 5130;
+      const px = 5760;
       const lotW = 248;
       const lotLeft = px - lotW / 2;
       ctx.save();
@@ -1822,27 +1883,27 @@ export function setupTownScreen(stateManager) {
       ctx.restore();
     }
 
-    // 14. Renn-Stadion Arch at end of Street (x: 5445)
+    // 16. Renn-Stadion Arch at end of Street (x: 6075)
     ctx.save();
     ctx.strokeStyle = '#f43f8e';
     ctx.lineWidth = 14;
     ctx.beginPath();
-    ctx.arc(5445, 222, 86, Math.PI, 0);
+    ctx.arc(6075, 222, 86, Math.PI, 0);
     ctx.stroke();
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.arc(5445, 222, 76, Math.PI, 0);
+    ctx.arc(6075, 222, 76, Math.PI, 0);
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.roundRect(5355, 208, 180, 26, [13]);
+    ctx.roundRect(5985, 208, 180, 26, [13]);
     ctx.fill();
     ctx.font = '800 12px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = '#be185d';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🏃 Renn-Stadion (Start!)', 5445, 221);
+    ctx.fillText('🏃 Renn-Stadion (Start!)', 6075, 221);
     ctx.restore();
 
     // Shop-specific Festival Decoration (Balloons + Fest Banner above the celebrating shop!)
@@ -2156,6 +2217,12 @@ export function setupTownScreen(stateManager) {
         player.y = 266;
       } else if (payload && payload.from === 'STATION_FIRE') {
         player.x = 4815;
+        player.y = 266;
+      } else if (payload && payload.from === 'COMMUNITY_SCHOOL') {
+        player.x = 5130;
+        player.y = 266;
+      } else if (payload && payload.from === 'COMMUNITY_SHELTER') {
+        player.x = 5445;
         player.y = 266;
       } else if (payload && payload.from === 'FLEAMARKET') {
         player.x = 2452;
