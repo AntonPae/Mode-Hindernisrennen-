@@ -8,6 +8,7 @@ export const HOME_CATALOG = {
     { id: 'kitchen', name: 'Küche', icon: '🍳', price: 80, desc: 'Schaltet die Einbauküche frei (+5 🪙 beim Kochen)' },
     { id: 'pet_room', name: 'Tierzimmer', icon: '🐾', price: 95, isNew: true, desc: 'Ein eigener Raum für deine Tiere – dort bleiben sie & du kannst sie abholen!' },
     { id: 'roommate_room', name: 'WG-Zimmer (Mitbewohner)', icon: '🛏️', price: 120, isNew: true, desc: 'Eigenes gemütliches Zimmer für deine/n Mitbewohner/in zum Schlafen, Arbeiten & Entspannen!' },
+    { id: 'shared_bathroom', name: 'Gemeinsames Bad (Du & WG)', icon: '🛁', price: 145, isNew: true, desc: 'Schickes Wohlfühl-Badezimmer mit Badewanne & Doppel-Waschbecken für dich und deine/n Mitbewohner/in!' },
     { id: 'bedroom', name: 'Obergeschoss', icon: '🪜', price: 130, desc: 'Baut ein zweites Stockwerk auf dein Haus' },
     { id: 'stable', name: 'Reit-Stall', icon: '🐴', price: 160, isNew: true, desc: 'Gemütlicher Pferde- & Reittier-Stall im Garten für alle deine Reittiere!' },
     { id: 'conservatory', name: 'Wintergarten', icon: '🪴', price: 170, desc: 'Gläserner Anbau zwischen Haus und Garten' },
@@ -316,6 +317,26 @@ export const HomeManager = {
 
   hasRoommateRoom() {
     return this.hasItem('expansions', 'roommate_room');
+  },
+
+  hasSharedBathroom() {
+    return this.hasItem('expansions', 'shared_bathroom');
+  },
+
+  useSharedBathroom(action = 'bath') {
+    const state = this.getState();
+    const cleanAdd = action === 'bath' ? 38 : 22;
+    const energyAdd = action === 'bath' ? 18 : 6;
+    state.needs.cleanliness = Math.min(100, (state.needs.cleanliness ?? 75) + cleanAdd);
+    state.needs.energy = Math.min(100, (state.needs.energy ?? 85) + energyAdd);
+    state.needs.thirst = Math.min(100, (state.needs.thirst ?? 80) + 5);
+    this.saveState(state);
+    ShopManager.recordProgress(0, 1);
+    return {
+      ok: true,
+      cleanliness: state.needs.cleanliness,
+      energy: state.needs.energy
+    };
   },
 
   hasItem(category, id) {

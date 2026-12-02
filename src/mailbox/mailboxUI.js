@@ -1,4 +1,5 @@
 import { ShopManager } from '../editor/shopData.js';
+import { BankManager } from '../economy/bankData.js';
 import { HomeManager } from '../home/homeData.js';
 import {
   MailboxManager,
@@ -44,16 +45,16 @@ export function setupMailboxUI(stateManager) {
   }
 
   function refreshMailboxButtons() {
+    MailboxManager.markDebtLettersResolved();
+    MailboxManager.checkAndDeliverDebtNotices();
     const owned = MailboxManager.hasMailbox();
     if (owned) {
       MailboxManager.ensureDailyMail();
     }
-    const pending = owned ? MailboxManager.getUnreadCount() : 0;
+    const pending = MailboxManager.getUnreadCount();
 
     triggerButtons.forEach((btn) => {
-      if (!owned) {
-        btn.innerHTML = '📬 Briefkasten';
-      } else if (pending > 0) {
+      if (pending > 0) {
         btn.innerHTML = `📬 Briefkasten <span class="mail-badge-count">${pending}</span>`;
       } else {
         btn.innerHTML = '📬 Briefkasten';
@@ -98,19 +99,137 @@ export function setupMailboxUI(stateManager) {
     });
   }
 
+  function attachDebtLetterActions(card, mail, actionsRow) {
+    const debtInfo = BankManager.getDebtInfo();
+    const currentDebt = debtInfo.debt;
+    if (currentDebt <= 0 || mail.resolved) {
+      const okTag = document.createElement('span');
+      okTag.className = 'mail-status accepted';
+      okTag.textContent = '✅ Schulden geklärt';
+      actionsRow.appendChild(okTag);
+      return;
+    }
+
+    const installment = BankManager.getSuggestedInstallment();
+    if (!debtInfo.compromiseUsedCycle && mail.debtStage < 2) {
+      const rateBtn = document.createElement('button');
+      rateBtn.type = 'button';
+      rateBtn.className = 'btn btn-mail-accept';
+      rateBtn.textContent = `🤝 Kompromiss: ${installment} 🪙 Rate zahlen`;
+      rateBtn.addEventListener('click', () => {
+        const res = BankManager.makeCompromise('installment');
+        if (!res.ok) {
+          showToast(`⚠️ Kompromiss nicht möglich (noch ${res.missing || installment} 🪙 nötig)! Geh zur 🚓 Polizeiwache!`, 'warn');
+          return;
+        }
+        mail.read = true;
+        if (res.remainingDebt <= 0) mail.resolved = true;
+        MailboxManager.saveState(MailboxManager.getState());
+        notifyGlobalUpdate();
+        renderTabs();
+        renderBody();
+        showToast(
+          res.remainingDebt > 0
+            ? `🤝 Kompromiss angenommen! ${res.paid} 🪙 Rate gezahlt (noch ${res.remainingDebt} 🪙 offen).`
+            : '✅ Schulden komplett mit der Rate beglichen!',
+          'success'
+        );
+      });
+      actionsRow.appendChild(rateBtn);
+
+      const praktBtn = document.createElement('button');
+      praktBtn.type = 'button';
+      praktBtn.className = 'btn btn-primary';
+      praktBtn.textContent = '💼 Kompromiss: Schulden-Praktikum (-15 🪙)';
+      praktBtn.addEventListener('click', () => {
+        const res = BankManager.makeCompromise('praktikum');
+        if (!res.ok) {
+          showToast('⚠️ Schulden-Praktikum wurde in diesem Zyklus schon genutzt!', 'warn');
+          return;
+        }
+        mail.read = true;
+        MailboxManager.saveState(MailboxManager.getState());
+        notifyGlobalUpdate();
+        closeModal();
+        showToast('🤝 Kompromiss vereinbart! Mach jetzt ein Praktikum im Laden oder bei Polizei/Feuerwehr (-15 🪙 Schulden)!', 'success');
+      });
+      actionsRow.appendChild(praktBtn);
+    }
+
+    const payAllBtn = document.createElement('button');
+    payAllBtn.type = 'button';
+    payAllBtn.className = 'btn btn-secondary';
+    payAllBtn.textContent = `💳 Alles zahlen (${currentDebt} 🪙)`;
+    payAllBtn.addEventListener('click', () => {
+      const res = BankManager.repayDebt(currentDebt);
+      if (!res.ok || res.remainingDebt > 0) {
+        showToast(`🔒 Noch zu wenig Geld auf Bank/Hand! Du kannst einen Kompromiss wählen oder zur 🚓 Polizeiwache gehen.`, 'warn');
+        return;
+      }
+      MailboxManager.markDebtLettersResolved();
+      notifyGlobalUpdate();
+      renderTabs();
+      renderBody();
+      showToast('✅ Alle Schulden vollständig bezahlt!', 'success');
+    });
+    actionsRow.appendChild(payAllBtn);
+
+    const policeBtn = document.createElement('button');
+    policeBtn.type = 'button';
+    policeBtn.className = 'btn btn-mail-decline';
+    policeBtn.textContent = '🚓 Zur Polizeiwache';
+    policeBtn.addEventListener('click', () => {
+      mail.read = true;
+      closeModal();
+      stateManager.setState('STATION', { stationType: 'police' });
+    });
+    actionsRow.appendChild(policeBtn);
+  }
+
   function renderLockedMailboxView() {
-    bodyEl.innerHTML = `
-      <div class="mailbox-buy-card">
-        <div class="mailbox-buy-icon">📬</div>
-        <h3>Du hast noch keinen Briefkasten!</h3>
-        <p>Deinen eigenen Briefkasten findest du im <strong>🛋️ Möbel- &amp; Bau-Kaufhaus</strong> (Garten-Abteilung) auf der Stadt-Straße! Dort kannst du ihn aussuchen und an der Kasse bezahlen.</p>
-        <div class="mailbox-buy-actions">
-          <button type="button" id="goStoreForMailboxBtn" class="btn btn-primary btn-large">
-            🛋️ Zum Möbel- &amp; Bau-Kaufhaus gehen
-          </button>
-        </div>
+    const debtNotices = MailboxManager.getDebtNotices().filter((m) => !m.resolved && BankManager.getDebt() > 0);
+    bodyEl.innerHTML = '';
+
+    if (debtNotices.length > 0) {
+      const urgentWrap = document.createElement('div');
+      urgentWrap.className = 'mailbox-list';
+      debtNotices.forEach((mail) => {
+        const card = document.createElement('article');
+        card.className = 'mail-card unread mail-card-debt';
+        card.innerHTML = `
+          <div class="mail-card-head">
+            <div class="mail-sender-block">
+              <span class="mail-avatar">${mail.senderIcon}</span>
+              <div>
+                <strong>${mail.senderName}</strong>
+                <span class="mail-meta">${mail.categoryLabel}</span>
+              </div>
+            </div>
+            <span class="mail-status declined">⚠️ Offen: ${BankManager.getDebt()} 🪙</span>
+          </div>
+          <h3 class="mail-title">${mail.title}</h3>
+          <p class="mail-text">${mail.body}</p>
+          <div class="mail-actions-row"></div>
+        `;
+        attachDebtLetterActions(card, mail, card.querySelector('.mail-actions-row'));
+        urgentWrap.appendChild(card);
+      });
+      bodyEl.appendChild(urgentWrap);
+    }
+
+    const buyCard = document.createElement('div');
+    buyCard.className = 'mailbox-buy-card';
+    buyCard.innerHTML = `
+      <div class="mailbox-buy-icon">📬</div>
+      <h3>Du hast noch keinen Briefkasten!</h3>
+      <p>Deinen eigenen Briefkasten findest du im <strong>🛋️ Möbel- &amp; Bau-Kaufhaus</strong> (Garten-Abteilung) auf der Stadt-Straße! Dort kannst du ihn aussuchen und an der Kasse bezahlen.</p>
+      <div class="mailbox-buy-actions">
+        <button type="button" id="goStoreForMailboxBtn" class="btn btn-primary btn-large">
+          🛋️ Zum Möbel- &amp; Bau-Kaufhaus gehen
+        </button>
       </div>
     `;
+    bodyEl.appendChild(buyCard);
 
     const goBtn = document.getElementById('goStoreForMailboxBtn');
     if (goBtn) {
@@ -192,6 +311,12 @@ export function setupMailboxUI(stateManager) {
 
       const activity = MailboxManager.getActivityForEntry(mail);
       const isDone = activity && MailboxManager.isEventCompleted(mail.id);
+
+      if (mail.isDebtLetter) {
+        attachDebtLetterActions(card, mail, actionsRow);
+        wrap.appendChild(card);
+        return;
+      }
 
       if (mail.isInvitation && mail.rsvpStatus === 'pending') {
         const acceptBtn = document.createElement('button');
@@ -593,6 +718,14 @@ export function setupMailboxUI(stateManager) {
   window.addEventListener('runner:coins-updated', () => {
     if (coinsValEl) coinsValEl.textContent = ShopManager.getCoins();
     refreshMailboxButtons();
+  });
+
+  window.addEventListener('runner:bank-updated', () => {
+    refreshMailboxButtons();
+    if (modal && !modal.classList.contains('hidden')) {
+      renderTabs();
+      renderBody();
+    }
   });
 
   window.addEventListener('runner:open-mailbox', (e) => {

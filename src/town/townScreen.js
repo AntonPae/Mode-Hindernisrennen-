@@ -12,11 +12,12 @@ import {
 } from '../social/socialData.js';
 import { drawCanvasSpeechBubble } from '../social/canvasSpeech.js';
 import { mountTalkPanel } from '../social/talkPanel.js';
-import { drawPlayerWithTransport, getTransportMeta } from './transportRenderer.js';
+import { drawMountVector, drawPlayerWithTransport, drawVehicleVector, getTransportMeta } from './transportRenderer.js';
+import { BankManager } from '../economy/bankData.js';
 import { FestivalManager } from './festivalData.js';
 import { FleamarketManager } from './fleamarketData.js';
 
-const WORLD_WIDTH = 4700;
+const WORLD_WIDTH = 5645;
 const GARDEN_LEFT_X = 280;
 const GARDEN_RIGHT_X = 560;
 const LEFT_GATE_X = 280;
@@ -29,7 +30,7 @@ const LOWER_WALK_MIN_Y = 400;
 const LOWER_WALK_MAX_Y = 434;
 const GARDEN_PATH_MIN_Y = 286;
 const GARDEN_PATH_MAX_Y = 376;
-const CROSSWALK_XS = [1350, 1665, 1980, 2295, 2452, 2610, 2925, 3240, 3555, 3870, 4185];
+const CROSSWALK_XS = [1350, 1665, 1980, 2295, 2452, 2610, 2925, 3240, 3555, 3870, 4185, 4500, 4815, 5130, 5445];
 const CROSSWALK_HALF_W = 26;
 const RESIDENTIAL_NEIGHBORS = [
   {
@@ -226,9 +227,41 @@ export const TOWN_PLACES = [
     desc: 'Dr. Sonnenschein untersucht dich & deine/n Mitbewohner/in!'
   },
   {
+    id: 'police',
+    label: '🚓 Polizeiwache',
+    x: 4500,
+    y: 266,
+    targetState: 'STATION',
+    stationType: 'police',
+    badge: 'Wache & Praktikum',
+    color: '#1d4ed8',
+    desc: 'Polizei-Praktikum, Schulden-Klärung, Kompromiss & Zelle!'
+  },
+  {
+    id: 'fire',
+    label: '🚒 Feuerwehrwache',
+    x: 4815,
+    y: 266,
+    targetState: 'STATION',
+    stationType: 'fire',
+    badge: 'Wache & Praktikum',
+    color: '#dc2626',
+    desc: 'Feuerwehr-Praktikum & großes rotes Löschfahrzeug!'
+  },
+  {
+    id: 'parking',
+    label: '🅿️ Parkplatz',
+    x: 5130,
+    y: 266,
+    targetState: 'PARKING_LOT',
+    badge: 'Einparken',
+    color: '#2563eb',
+    desc: 'Großer Stadt-Parkplatz für deine Autos, Roller & Reittiere!'
+  },
+  {
     id: 'stadium',
     label: '🏃 Renn-Stadion',
-    x: 4500,
+    x: 5445,
     y: 266,
     targetState: 'BACKGROUND_SELECT',
     badge: 'Rennen starten',
@@ -454,6 +487,8 @@ export function setupTownScreen(stateManager) {
     return best;
   }
 
+  let lastParkBonusAt = 0;
+
   function enterPlace(place) {
     if (!place) return;
     if (place.shopId) {
@@ -462,6 +497,47 @@ export function setupTownScreen(stateManager) {
     }
     if (place.targetState === 'CLINIC') {
       stateManager.setState('CLINIC', { clinicType: place.clinicType || 'human', from: 'TOWN' });
+      return;
+    }
+    if (place.targetState === 'STATION') {
+      stateManager.setState('STATION', { stationType: place.stationType || 'police', from: 'TOWN' });
+      return;
+    }
+    if (place.targetState === 'PARKING_LOT') {
+      const activeTr = HomeManager.getActiveTransport();
+      const vehicles = HomeManager.getOwnedVehicles();
+      const mounts = HomeManager.getOwnedMounts();
+      if (activeTr) {
+        HomeManager.setActiveTransport(null, null);
+        const now = Date.now();
+        let bonusMsg = '';
+        if (now - lastParkBonusAt > 45000) {
+          lastParkBonusAt = now;
+          ShopManager.addCoins(2);
+          window.dispatchEvent(new CustomEvent('runner:coins-updated'));
+          bonusMsg = ' (+2 🪙 Ordentlich-Geparkt-Bonus!)';
+        }
+        player.speechText = `🅿️ Ordentlich eingeparkt!${bonusMsg ? ' +2 🪙' : ''}`;
+        player.speechTimer = 140;
+        if (statusEl) statusEl.textContent = `🅿️ Gefährt sauber auf dem Parkplatz geparkt!${bonusMsg}`;
+      } else if (vehicles.length > 0) {
+        const v = vehicles[0];
+        HomeManager.setActiveTransport('vehicle', v.id);
+        player.speechText = `${v.icon} ${v.name} ausgeparkt!`;
+        player.speechTimer = 135;
+        if (statusEl) statusEl.textContent = `🅿️ Du hast ${v.icon} ${v.name} vom Parkplatz geholt!`;
+      } else if (mounts.length > 0) {
+        const m = mounts[0];
+        HomeManager.setActiveTransport('mount', m.id);
+        player.speechText = `${m.icon} ${m.name} gesattelt!`;
+        player.speechTimer = 135;
+        if (statusEl) statusEl.textContent = `🅿️ Du hast ${m.icon} ${m.name} am Parkplatz-Rastplatz gesattelt!`;
+      } else {
+        player.speechText = '🅿️ Großer Parkplatz — schick!';
+        player.speechTimer = 130;
+        if (statusEl) statusEl.textContent = '🅿️ Hier kannst du Gefährte aus dem 🚗 Fahrzeug-Haus parken!';
+      }
+      renderTransportBar();
       return;
     }
     if (place.targetState === 'HOME_GARDEN') {
@@ -1641,27 +1717,132 @@ export function setupTownScreen(stateManager) {
       windowItems: ['🩺', '🩹', '🌡️']
     });
 
-    // 11. Renn-Stadion Arch at end of Street
+    // 11. Polizeiwache (x: 4500)
+    drawShoppingStreetStore({
+      x: 4500,
+      wall: '#eff6ff',
+      trim: '#1d4ed8',
+      awningA: '#2563eb',
+      awningB: '#ffffff',
+      signText: '🚓 POLIZEIWACHE',
+      signColor: '#1e3a8a',
+      windowItems: ['🚓', '👮‍♀️', '🔒']
+    });
+    // Flashing blue police light on roof
+    ctx.save();
+    ctx.fillStyle = Math.floor(animFrame / 14) % 2 === 0 ? '#60a5fa' : '#1d4ed8';
+    ctx.beginPath();
+    ctx.arc(4500, 48, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 12. Feuerwehrwache (x: 4815)
+    drawShoppingStreetStore({
+      x: 4815,
+      wall: '#fef2f2',
+      trim: '#dc2626',
+      awningA: '#ef4444',
+      awningB: '#ffffff',
+      signText: '🚒 FEUERWEHR',
+      signColor: '#991b1b',
+      windowItems: ['🚒', '👨‍🚒', '🧯']
+    });
+    // Flashing red/orange siren light on fire station roof
+    ctx.save();
+    ctx.fillStyle = Math.floor(animFrame / 12) % 2 === 0 ? '#fb923c' : '#dc2626';
+    ctx.beginPath();
+    ctx.arc(4815, 48, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 13. Stadt-Parkplatz (x: 5130)
+    {
+      const px = 5130;
+      const lotW = 248;
+      const lotLeft = px - lotW / 2;
+      ctx.save();
+      // Asphalt parking lot bay
+      ctx.fillStyle = '#475569';
+      ctx.beginPath();
+      ctx.roundRect(lotLeft, 86, lotW, 152, [14, 14, 4, 4]);
+      ctx.fill();
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // White parking bay lines (4 bays)
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2.5;
+      for (let bi = 1; bi <= 3; bi++) {
+        const lx = lotLeft + bi * (lotW / 4);
+        ctx.beginPath();
+        ctx.moveTo(lx, 128);
+        ctx.lineTo(lx, 234);
+        ctx.stroke();
+      }
+      // Blue P Sign
+      ctx.fillStyle = '#2563eb';
+      ctx.beginPath();
+      ctx.roundRect(px - 72, 54, 144, 28, [10]);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.font = '800 12px "Outfit", sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🅿️ STADT-PARKPLATZ', px, 68);
+
+      // Parked town car in Bay 1 + player's owned (unequipped) vehicles/mounts in Bays 2..4!
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.roundRect(lotLeft + 10, 160, 42, 62, [9]);
+      ctx.fill();
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.roundRect(lotLeft + 15, 170, 32, 16, [4]);
+      ctx.fill();
+
+      const activeTrNow = HomeManager.getActiveTransport();
+      const parkedList = [
+        ...HomeManager.getOwnedVehicles().map((v) => ({ kind: 'vehicle', id: v.id })),
+        ...HomeManager.getOwnedMounts().map((m) => ({ kind: 'mount', id: m.id }))
+      ].filter((t) => !(activeTrNow && activeTrNow.kind === t.kind && activeTrNow.id === t.id));
+
+      parkedList.slice(0, 3).forEach((tr, idx) => {
+        const bayCenter = lotLeft + (idx + 1.5) * (lotW / 4);
+        if (tr.kind === 'vehicle') {
+          drawVehicleVector(ctx, tr.id, bayCenter, 198, 0, false, 1, 0.56);
+        } else {
+          drawMountVector(ctx, tr.id, bayCenter, 198, animFrame, false, 1, 0.56);
+        }
+      });
+
+      ctx.restore();
+    }
+
+    // 14. Renn-Stadion Arch at end of Street (x: 5445)
     ctx.save();
     ctx.strokeStyle = '#f43f8e';
     ctx.lineWidth = 14;
     ctx.beginPath();
-    ctx.arc(4500, 222, 86, Math.PI, 0);
+    ctx.arc(5445, 222, 86, Math.PI, 0);
     ctx.stroke();
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.arc(4500, 222, 76, Math.PI, 0);
+    ctx.arc(5445, 222, 76, Math.PI, 0);
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.roundRect(4410, 208, 180, 26, [13]);
+    ctx.roundRect(5355, 208, 180, 26, [13]);
     ctx.fill();
     ctx.font = '800 12px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = '#be185d';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🏃 Renn-Stadion (Start!)', 4500, 221);
+    ctx.fillText('🏃 Renn-Stadion (Start!)', 5445, 221);
     ctx.restore();
 
     // Shop-specific Festival Decoration (Balloons + Fest Banner above the celebrating shop!)
@@ -1970,6 +2151,12 @@ export function setupTownScreen(stateManager) {
       } else if (payload && payload.from === 'CLINIC_HUMAN') {
         player.x = 4185;
         player.y = 266;
+      } else if (payload && payload.from === 'STATION_POLICE') {
+        player.x = 4500;
+        player.y = 266;
+      } else if (payload && payload.from === 'STATION_FIRE') {
+        player.x = 4815;
+        player.y = 266;
       } else if (payload && payload.from === 'FLEAMARKET') {
         player.x = 2452;
         player.y = 408;
@@ -1982,6 +2169,7 @@ export function setupTownScreen(stateManager) {
         player.y = 268;
       }
       FestivalManager.tick();
+      const debtMailRes = MailboxManager.checkAndDeliverDebtNotices();
       player.waypoints = [];
       player.pendingPlace = null;
       player.pendingCallback = null;
@@ -1993,6 +2181,13 @@ export function setupTownScreen(stateManager) {
       renderDistrictBar();
       renderTransportBar();
       talkPanel.refresh();
+      if (debtMailRes?.delivered && statusEl) {
+        statusEl.textContent = debtMailRes.stage >= 2
+          ? '🚓 Eilbrief im Briefkasten: Vorladung der Polizeiwache wegen offener Schulden!'
+          : '📬 Neuer Mahnbrief im Briefkasten! Schau rein & mach einen Kompromiss!';
+      } else if (BankManager.getDebtInfo().debtStage >= 2 && BankManager.getDebt() > 0 && statusEl) {
+        statusEl.textContent = '🚓 Offene Schulden: Bitte geh zur Polizeiwache (x: 4500) oder öffne den 📬 Briefkasten!';
+      }
       startLoop();
     } else {
       stopLoop();

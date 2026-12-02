@@ -264,6 +264,7 @@
               <button type="button" id="storeDebtBuyBtn" class="btn btn-small btn-debt hidden">🧾 Auf Schulden</button>
             </div>
           </div>
+          <div id="storePraktikumBox" class="store-praktikum-box hidden"></div>
           <div class="ice-menu-header">
             <div class="store-shelf-header-row">
               <h2 id="storeShelfTitle">🛍️ Regal im Laden</h2>
@@ -843,6 +844,54 @@
           <div id="fleamarketInvTabs" class="ice-station-tabs"></div>
           <div id="fleamarketInvList" class="store-shelf-items"></div>
           <div id="fleamarketTalkMount"></div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- State: Polizeiwache & Feuerwehrwache Overlay -->
+    <div id="station-screen" class="screen-overlay hidden">
+      <header class="app-header ice-compact-header">
+        <h1 id="stationTitleEl">🚓 Polizeiwache Traumstadt</h1>
+        <p id="stationSubtitleEl">Frag nach einem Polizei-Praktikum oder kläre offene Laden-Schulden per Kompromiss, Geldstrafe oder Zelle!</p>
+        <div class="coin-wallet-bar">
+          <span class="coin-pill">🪙 Bargeld: <strong id="stationCoinsVal">0</strong></span>
+          <span class="bank-pill">🏦 Bank: <strong data-bank-val>0</strong></span>
+          <span class="debt-pill hidden">💸 Schulden: <strong data-debt-val>0</strong></span>
+          <span class="level-pill">🏆 Level <strong id="stationLevelVal">1</strong></span>
+        </div>
+        <div id="stationToast" class="shop-toast hidden"></div>
+      </header>
+
+      <div class="icecream-layout">
+        <div class="ice-stage-column">
+          <div class="home-canvas-card ice-stage-card">
+            <div class="home-task-banner">
+              <span id="stationStatusText">Willkommen bei der 🚓 Polizei! Frag nach einem Praktikum oder kläre offene Schulden.</span>
+            </div>
+            <canvas id="stationCanvas" width="860" height="470"></canvas>
+            <div class="home-walk-pad">
+              <button type="button" id="stationWalkLeftBtn" class="walk-pad-btn" aria-label="Nach links gehen">◀ Links</button>
+              <button type="button" id="stationWalkUpBtn" class="walk-pad-btn" aria-label="Nach hinten gehen">▲ Hoch</button>
+              <button type="button" id="stationActionBtn" class="walk-pad-btn walk-pad-action" aria-label="Am Schalter fragen">💼 Schalter</button>
+              <button type="button" id="stationWalkDownBtn" class="walk-pad-btn" aria-label="Nach vorne gehen">▼ Runter</button>
+              <button type="button" id="stationWalkRightBtn" class="walk-pad-btn" aria-label="Nach rechts gehen">Rechts ▶</button>
+            </div>
+          </div>
+
+          <div class="home-nav-row ice-nav-row">
+            <button type="button" id="stationBackTownBtn" class="btn btn-town">🚪 Raus in die Traumstadt</button>
+            <button type="button" id="stationToHomeBtn" class="btn btn-home">🏡 Mein Haus &amp; Garten</button>
+          </div>
+        </div>
+
+        <aside class="ice-menu-column station-side-column">
+          <div class="ice-station-tabs">
+            <button type="button" id="stationModePoliceBtn" class="home-tab-btn active">🚓 Polizeiwache</button>
+            <button type="button" id="stationModeFireBtn" class="home-tab-btn">🚒 Feuerwehrwache</button>
+          </div>
+          <div id="stationDebtBox" class="station-debt-box hidden"></div>
+          <div id="stationPraktikumBox" class="station-praktikum-box"></div>
+          <div id="stationTalkMount"></div>
         </aside>
       </div>
     </div>

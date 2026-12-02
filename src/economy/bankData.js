@@ -54,6 +54,13 @@ export const BankManager = {
         if (parsed && parsed.rebalancedV2) {
           return {
             bankBalance: Math.max(0, Math.floor(parsed.bankBalance || 0)),
+            debt: Math.max(0, Math.floor(parsed.debt || 0)),
+            debtStartedAt: Number(parsed.debtStartedAt || 0),
+            debtStoreName: typeof parsed.debtStoreName === 'string' ? parsed.debtStoreName : '',
+            debtStage: Math.max(0, Math.floor(parsed.debtStage || 0)),
+            compromiseActive: parsed.compromiseActive || null,
+            compromiseUsedCycle: Boolean(parsed.compromiseUsedCycle),
+            jailCount: Math.max(0, Math.floor(parsed.jailCount || 0)),
             transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
             rebalancedV1: true,
             rebalancedV2: true
@@ -78,6 +85,12 @@ export const BankManager = {
           const upgraded = {
             bankBalance: nextBank,
             debt: Math.max(0, Math.floor(parsed.debt || 0)),
+            debtStartedAt: parsed.debt > 0 ? Date.now() : 0,
+            debtStoreName: '',
+            debtStage: 0,
+            compromiseActive: null,
+            compromiseUsedCycle: false,
+            jailCount: 0,
             transactions: txs,
             rebalancedV1: true,
             rebalancedV2: true
@@ -90,16 +103,32 @@ export const BankManager = {
       // fall through to migration
     }
 
-    const migrated = { ...createMigratedState(), debt: 0 };
+    const migrated = {
+      ...createMigratedState(),
+      debt: 0,
+      debtStartedAt: 0,
+      debtStoreName: '',
+      debtStage: 0,
+      compromiseActive: null,
+      compromiseUsedCycle: false,
+      jailCount: 0
+    };
     this.saveState(migrated);
     return migrated;
   },
 
   saveState(state) {
     try {
+      const debt = Math.max(0, Math.floor(state.debt || 0));
       const trimmed = {
         bankBalance: Math.max(0, Math.floor(state.bankBalance || 0)),
-        debt: Math.max(0, Math.floor(state.debt || 0)),
+        debt,
+        debtStartedAt: debt > 0 ? (Number(state.debtStartedAt) || Date.now()) : 0,
+        debtStoreName: debt > 0 ? (state.debtStoreName || '') : '',
+        debtStage: debt > 0 ? Math.max(0, Math.floor(state.debtStage || 0)) : 0,
+        compromiseActive: debt > 0 ? (state.compromiseActive || null) : null,
+        compromiseUsedCycle: debt > 0 ? Boolean(state.compromiseUsedCycle) : false,
+        jailCount: Math.max(0, Math.floor(state.jailCount || 0)),
         transactions: Array.isArray(state.transactions) ? state.transactions.slice(0, 24) : [],
         rebalancedV1: true,
         rebalancedV2: true
@@ -116,6 +145,19 @@ export const BankManager = {
 
   getDebt() {
     return this.getState().debt || 0;
+  },
+
+  getDebtInfo() {
+    const st = this.getState();
+    return {
+      debt: st.debt || 0,
+      debtStartedAt: st.debtStartedAt || 0,
+      debtStoreName: st.debtStoreName || 'Stadt-Laden',
+      debtStage: st.debtStage || 0,
+      compromiseActive: st.compromiseActive || null,
+      compromiseUsedCycle: Boolean(st.compromiseUsedCycle),
+      jailCount: st.jailCount || 0
+    };
   },
 
   getCreditLimit() {
@@ -168,7 +210,7 @@ export const BankManager = {
     return state.bankBalance;
   },
 
-  recordDebt(amount, label = '🧾 Einkauf auf Schulden') {
+  recordDebt(amount, label = '🧾 Einkauf auf Schulden', storeName = '') {
     const safe = Math.max(0, Math.floor(amount || 0));
     if (safe <= 0) return { ok: true, added: 0, debt: this.getDebt() };
     const state = this.getState();
@@ -180,6 +222,17 @@ export const BankManager = {
         available: Math.max(0, limit - state.debt),
         limit
       };
+    }
+    if (state.debt <= 0 || !state.debtStartedAt) {
+      state.debtStartedAt = Date.now();
+      state.debtStage = 0;
+      state.compromiseUsedCycle = false;
+      state.compromiseActive = null;
+    }
+    if (storeName) {
+      state.debtStoreName = storeName;
+    } else if (!state.debtStoreName) {
+      state.debtStoreName = label.replace(/^[^\wÄÖÜäöüß]+/, '').slice(0, 28) || 'Stadt-Laden';
     }
     state.debt += safe;
     state.transactions.unshift({
@@ -206,6 +259,15 @@ export const BankManager = {
         available: Math.max(0, limit - state.debt),
         limit
       };
+    }
+    if (state.debt <= 0 || !state.debtStartedAt) {
+      state.debtStartedAt = Date.now();
+      state.debtStage = 0;
+      state.compromiseUsedCycle = false;
+      state.compromiseActive = null;
+    }
+    if (!state.debtStoreName) {
+      state.debtStoreName = 'Traum-Bank Kredit';
     }
     state.debt += req;
     state.transactions.unshift({
@@ -260,6 +322,182 @@ export const BankManager = {
       bankBalance: state.bankBalance,
       wallet: ShopManager.getCoins()
     };
+  },
+
+  applyDebtReduction(amount, label = '💼 Schulden abgearbeitet') {
+    const state = this.getState();
+    if (state.debt <= 0) return { ok: false, reason: 'no_debt', reduced: 0, remainingDebt: 0 };
+    const cut = Math.min(state.debt, Math.max(1, Math.floor(amount || 0)));
+    state.debt -= cut;
+    if (state.compromiseActive?.type === 'praktikum') {
+      state.compromiseActive = null;
+      state.debtStartedAt = Date.now();
+    }
+    state.transactions.unshift({
+      id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      kind: 'repay',
+      label,
+      amount: cut,
+      at: Date.now()
+    });
+    this.saveState(state);
+    notifyBankAndCoins();
+    return { ok: true, reduced: cut, remainingDebt: state.debt };
+  },
+
+  getSuggestedInstallment() {
+    const debt = this.getDebt();
+    if (debt <= 0) return 0;
+    return Math.min(debt, Math.max(5, Math.round(debt * 0.25)));
+  },
+
+  makeCompromise(mode = 'installment') {
+    const state = this.getState();
+    if (state.debt <= 0) return { ok: false, reason: 'no_debt' };
+
+    if (mode === 'installment') {
+      const installment = Math.min(state.debt, Math.max(5, Math.round(state.debt * 0.25)));
+      const totalFunds = state.bankBalance + ShopManager.getCoins();
+      if (totalFunds < installment) {
+        return {
+          ok: false,
+          reason: 'insufficient_funds',
+          needed: installment,
+          missing: installment - totalFunds
+        };
+      }
+      const fromBank = Math.min(state.bankBalance, installment);
+      const fromWallet = installment - fromBank;
+      state.bankBalance -= fromBank;
+      if (fromWallet > 0) {
+        ShopManager.setCoins(ShopManager.getCoins() - fromWallet);
+      }
+      state.debt -= installment;
+      state.debtStartedAt = Date.now();
+      state.debtStage = Math.min(state.debtStage, 1);
+      state.compromiseUsedCycle = true;
+      state.compromiseActive = state.debt > 0
+        ? { type: 'installment', expiresAt: Date.now() + 90000, storeName: state.debtStoreName || 'Stadt-Laden' }
+        : null;
+      state.transactions.unshift({
+        id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        kind: 'repay',
+        label: '🤝 Kompromiss-Rate gezahlt',
+        amount: installment,
+        at: Date.now()
+      });
+      this.saveState(state);
+      notifyBankAndCoins();
+      return {
+        ok: true,
+        mode: 'installment',
+        paid: installment,
+        remainingDebt: state.debt
+      };
+    }
+
+    if (mode === 'praktikum') {
+      if (state.compromiseUsedCycle) {
+        return { ok: false, reason: 'already_used' };
+      }
+      state.compromiseUsedCycle = true;
+      state.debtStartedAt = Date.now();
+      state.debtStage = Math.min(state.debtStage, 1);
+      state.compromiseActive = {
+        type: 'praktikum',
+        targetReduction: 15,
+        expiresAt: Date.now() + 150000,
+        storeName: state.debtStoreName || 'Stadt-Laden'
+      };
+      this.saveState(state);
+      notifyBankAndCoins();
+      return {
+        ok: true,
+        mode: 'praktikum',
+        targetReduction: 15,
+        remainingDebt: state.debt
+      };
+    }
+
+    return { ok: false, reason: 'invalid_mode' };
+  },
+
+  payPoliceFine(fineAmount = 5) {
+    const state = this.getState();
+    const debt = state.debt || 0;
+    const fine = Math.max(0, Math.floor(fineAmount || 0));
+    const totalDue = debt + fine;
+    const wallet = ShopManager.getCoins();
+    const totalFunds = state.bankBalance + wallet;
+    if (totalFunds < totalDue) {
+      return {
+        ok: false,
+        reason: 'insufficient_funds',
+        totalDue,
+        missing: totalDue - totalFunds
+      };
+    }
+    const fromBank = Math.min(state.bankBalance, totalDue);
+    const fromWallet = totalDue - fromBank;
+    state.bankBalance -= fromBank;
+    if (fromWallet > 0) {
+      ShopManager.setCoins(wallet - fromWallet);
+    }
+    state.debt = 0;
+    state.transactions.unshift({
+      id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      kind: 'repay',
+      label: `🚓 Geldstrafe + Schulden bezahlt (${fine} 🪙 Strafe)`,
+      amount: totalDue,
+      at: Date.now()
+    });
+    this.saveState(state);
+    notifyBankAndCoins();
+    return { ok: true, paid: totalDue, debtCleared: debt, finePaid: fine };
+  },
+
+  serveJailTime() {
+    const state = this.getState();
+    const clearedDebt = state.debt || 0;
+    state.debt = 0;
+    state.jailCount = (state.jailCount || 0) + 1;
+    state.transactions.unshift({
+      id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      kind: 'reset',
+      label: '🔒 Gefängnis-Strafe abgesessen (Schulden getilgt)',
+      amount: clearedDebt,
+      at: Date.now()
+    });
+    this.saveState(state);
+    notifyBankAndCoins();
+    return { ok: true, clearedDebt, jailCount: state.jailCount };
+  },
+
+  checkDebtEscalation() {
+    const state = this.getState();
+    if (state.debt <= 0) return null;
+    if (!state.debtStartedAt) {
+      state.debtStartedAt = Date.now();
+      this.saveState(state);
+      return null;
+    }
+    const now = Date.now();
+    const elapsed = now - state.debtStartedAt;
+
+    if (state.debtStage === 0 && elapsed >= 32000) {
+      state.debtStage = 1;
+      this.saveState(state);
+      return { event: 'stage_1', storeName: state.debtStoreName || 'Stadt-Laden', debt: state.debt };
+    }
+
+    const compromiseExpired = !state.compromiseActive || now > (state.compromiseActive.expiresAt || 0);
+    if (state.debtStage === 1 && compromiseExpired && elapsed >= 80000) {
+      state.debtStage = 2;
+      this.saveState(state);
+      return { event: 'stage_2', storeName: state.debtStoreName || 'Stadt-Laden', debt: state.debt };
+    }
+
+    return null;
   },
 
   withdrawToWallet(amount) {

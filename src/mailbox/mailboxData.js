@@ -464,10 +464,106 @@ export const MailboxManager = {
     return { ok: true, mail };
   },
 
-  getUnreadCount() {
-    if (!this.hasMailbox()) return 0;
+  getDebtNotices() {
     const state = this.getState();
-    return state.inbox.filter((m) => !m.read || (m.isInvitation && m.rsvpStatus === 'pending')).length;
+    return state.inbox.filter((m) => m.category === 'debt_notice' || m.category === 'debt_summons');
+  },
+
+  checkAndDeliverDebtNotices() {
+    const escalation = BankManager.checkDebtEscalation();
+    const info = BankManager.getDebtInfo();
+    if (info.debt <= 0) return { delivered: null };
+
+    const state = this.getState();
+    const todayKey = getTodayKey();
+    const storeName = info.debtStoreName || 'Stadt-Laden';
+
+    if (escalation?.event === 'stage_1' || (info.debtStage >= 1 && !state.inbox.some((m) => m.category === 'debt_notice' && !m.resolved))) {
+      const mail = {
+        id: `mail_debt_1_${Date.now()}`,
+        dateKey: todayKey,
+        timestamp: Date.now(),
+        category: 'debt_notice',
+        categoryLabel: '⚠️ Mahnbrief vom Laden',
+        senderId: 'store_credit',
+        senderName: storeName,
+        senderIcon: '🧾',
+        title: `Zahlungserinnerung: ${info.debt} 🪙 Schulden offen`,
+        body: `Hallo! Du hast noch ${info.debt} 🪙 offene Schulden bei „${storeName}“. Wir können gerne einen fairen Kompromiss machen (kleine Rate zahlen oder ein Schulden-Praktikum!). Wenn nichts passiert, müssen wir bald die Polizei einschalten.`,
+        isInvitation: false,
+        isDebtLetter: true,
+        debtStage: 1,
+        resolved: false,
+        rewardCoins: 0,
+        giftClaimed: true,
+        read: false
+      };
+      state.inbox.unshift(mail);
+      if (state.inbox.length > 40) state.inbox = state.inbox.slice(0, 40);
+      this.saveState(state);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('runner:mailbox-updated'));
+      }
+      return { delivered: mail, stage: 1 };
+    }
+
+    if (escalation?.event === 'stage_2' || (info.debtStage >= 2 && !state.inbox.some((m) => m.category === 'debt_summons' && !m.resolved))) {
+      const mail = {
+        id: `mail_debt_2_${Date.now()}`,
+        dateKey: todayKey,
+        timestamp: Date.now() + 1,
+        category: 'debt_summons',
+        categoryLabel: '🚓 Polizei-Vorladung',
+        senderId: 'police_station',
+        senderName: 'Polizeiwache Traumstadt',
+        senderIcon: '🚓',
+        title: `Polizei-Brief: Offene Schulden (${info.debt} 🪙)`,
+        body: `Der Laden „${storeName}“ hat uns geschrieben, weil ${info.debt} 🪙 noch offen sind. Komm bitte zur Polizeiwache! Wenn ein Kompromiss nicht mehr klappt, musst du eine Geldstrafe (+5 🪙) zahlen oder kurz ins Gefängnis.`,
+        isInvitation: false,
+        isDebtLetter: true,
+        debtStage: 2,
+        resolved: false,
+        rewardCoins: 0,
+        giftClaimed: true,
+        read: false
+      };
+      state.inbox.unshift(mail);
+      if (state.inbox.length > 40) state.inbox = state.inbox.slice(0, 40);
+      this.saveState(state);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('runner:mailbox-updated'));
+      }
+      return { delivered: mail, stage: 2 };
+    }
+
+    return { delivered: null };
+  },
+
+  markDebtLettersResolved() {
+    if (BankManager.getDebt() > 0) return;
+    const state = this.getState();
+    let changed = false;
+    state.inbox.forEach((m) => {
+      if ((m.category === 'debt_notice' || m.category === 'debt_summons') && !m.resolved) {
+        m.resolved = true;
+        m.read = true;
+        changed = true;
+      }
+    });
+    if (changed) {
+      this.saveState(state);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('runner:mailbox-updated'));
+      }
+    }
+  },
+
+  getUnreadCount() {
+    const state = this.getState();
+    if (!this.hasMailbox()) {
+      return state.inbox.filter((m) => (m.category === 'debt_notice' || m.category === 'debt_summons') && !m.read && !m.resolved).length;
+    }
+    return state.inbox.filter((m) => !m.read || (m.isInvitation && m.rsvpStatus === 'pending') || ((m.category === 'debt_notice' || m.category === 'debt_summons') && !m.resolved && BankManager.getDebt() > 0)).length;
   },
 
   getPendingCount() {

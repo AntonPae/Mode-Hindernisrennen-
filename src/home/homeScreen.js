@@ -15,6 +15,7 @@ const ROOMS = [
   { id: 'pet_room', label: '🐾 Tierzimmer', unlockItem: 'pet_room' },
   { id: 'bedroom', label: '🛏️ Schlafzimmer', unlockItem: 'bedroom' },
   { id: 'roommate_room', label: '🛏️ WG-Zimmer', unlockItem: 'roommate_room' },
+  { id: 'shared_bathroom', label: '🛁 Unser Bad', unlockItem: 'shared_bathroom' },
   { id: 'conservatory', label: '🪴 Wintergarten', unlockItem: 'conservatory' },
   { id: 'garden', label: '🌳 Garten', alwaysUnlocked: true },
   { id: 'stable', label: '🐴 Stall', unlockItem: 'stable' }
@@ -135,7 +136,9 @@ export function setupHomeScreen(stateManager) {
   let mountHotspots = [];
   let seatHotspots = [];
   let sleepHotspots = [];
+  let bathHotspots = [];
   let fridgeHotspot = null;
+  let bathAnimTimer = 0;
   let fridgeOpen = false;
   let sleepStepCounter = 0;
   let roommateHotspot = null;
@@ -420,6 +423,8 @@ export function setupHomeScreen(stateManager) {
       setTaskBanner('🛏️ Schlafzimmer: Tippe aufs Bett, um dich und deine Tiere schlafen zu legen!', false);
     } else if (activeRoom === 'roommate_room') {
       setTaskBanner(`🛏️ ${rm ? `${rm.name}s` : 'WG-'}Zimmer: Eigenes gemütliches Zimmer mit Bett & Schreibtisch!`, false);
+    } else if (activeRoom === 'shared_bathroom') {
+      setTaskBanner(`🛁 Gemeinsames Bad${rm ? ` für dich & ${rm.name}` : ''}: Tippe auf die 🛁 Badewanne oder das 🪥 Doppel-Waschbecken!`, false);
     } else {
       setTaskBanner(`Du bist jetzt in: ${room.label.replace(/^[^\s]+\s/, '')} · Klicke auf den Boden, Stuhl oder Bett!`, false);
     }
@@ -446,6 +451,9 @@ export function setupHomeScreen(stateManager) {
         } else {
           btn.textContent = `🔒 ${baseName}`;
         }
+      } else if (room.id === 'shared_bathroom') {
+        const baseBath = rm ? `Bad (Du & ${rm.name})` : 'Unser Bad';
+        btn.textContent = unlocked ? `🛁 ${baseBath}` : `🔒 ${baseBath}`;
       } else {
         btn.textContent = unlocked ? room.label : `🔒 ${room.label.replace(/^[^\s]+\s/, '')}`;
       }
@@ -1273,6 +1281,39 @@ export function setupHomeScreen(stateManager) {
         }
       }
 
+      // 2b-2. Interactive Shared Bathroom hotspots (Bathtub & Double Sink!)
+      if (activeRoom === 'shared_bathroom' && bathHotspots.length > 0) {
+        for (const bh of bathHotspots) {
+          if (cx >= bh.x && cx <= bh.x + bh.w && cy >= bh.y && cy <= bh.y + bh.h) {
+            standUpIfNeeded(false);
+            player.targetX = bh.standX;
+            player.targetZ = 4;
+            const res = HomeManager.useSharedBathroom(bh.action);
+            bathAnimTimer = 75;
+            player.pose = 'pet';
+            player.poseTimer = 28;
+            player.speechText = bh.action === 'bath' ? '🛁 Herrlich warm & entspannend!' : '🪥 Alles frisch geputzt!';
+            player.speechTimer = 125;
+            const rmNow = SocialManager.getRoommate();
+            if (rmNow) {
+              roommateAgent.targetX = bh.standX + (bh.standX > 400 ? -55 : 55);
+              roommateAgent.speechText = bh.action === 'bath' ? '🧼 Tolles gemeinsames Bad!' : '✨ Sieht blitzblank aus!';
+              roommateAgent.speechTimer = 140;
+            }
+            spawnFX('sparkle', bh.x + bh.w / 2, bh.y + 30, 10);
+            updateUI();
+            notifyMoneyOrMissionChange();
+            showToast(
+              bh.action === 'bath'
+                ? `🛁 Entspannungs-Bad genommen! Sauberkeit ${res.cleanliness}% · Energie ${res.energy}%!`
+                : `🪥 Zähne geputzt & erfrischt! Sauberkeit ${res.cleanliness}%!`,
+              'success'
+            );
+            return;
+          }
+        }
+      }
+
       // 2c-0. Tap directly on a Mount inside the Reit-Stall to mount / dismount!
       if (activeRoom === 'stable') {
         for (let i = mountHotspots.length - 1; i >= 0; i--) {
@@ -1581,6 +1622,11 @@ export function setupHomeScreen(stateManager) {
         switchRoom('living_room', 240);
         return;
       }
+      if (activeRoom === 'shared_bathroom' && player.x <= 52 && vx < 0) {
+        edgeCooldown = 36;
+        switchRoom('living_room', 240);
+        return;
+      }
       if (activeRoom === 'garden' && player.x <= 125 && vx < 0) {
         edgeCooldown = 36;
         switchRoom('living_room', w - 130);
@@ -1878,7 +1924,9 @@ export function setupHomeScreen(stateManager) {
     doorHotspots = [];
     seatHotspots = [];
     sleepHotspots = [];
+    bathHotspots = [];
     fridgeHotspot = null;
+    if (bathAnimTimer > 0) bathAnimTimer--;
 
     ctx.clearRect(0, 0, w, h);
     ctx.lineJoin = 'round';
@@ -1895,6 +1943,8 @@ export function setupHomeScreen(stateManager) {
       drawBedroomRoom(ctx, w, h, floorY, state);
     } else if (activeRoom === 'roommate_room') {
       drawRoommateRoom(ctx, w, h, floorY, activeRoommate);
+    } else if (activeRoom === 'shared_bathroom') {
+      drawSharedBathroom(ctx, w, h, floorY, activeRoommate);
     } else if (activeRoom === 'conservatory') {
       drawConservatoryRoom(ctx, w, h, floorY, state);
     } else if (activeRoom === 'garden') {
@@ -3304,6 +3354,166 @@ export function setupHomeScreen(stateManager) {
       approachX: 465, bedX: 495, bedY: floorY - 42, facing: -1,
       room: 'roommate_room', isDreamBed: true, label: `${rm ? `${rm.name}s` : 'WG-'}Bett`
     });
+
+    // Open Archway Back to Living Room
+    drawDoorPortal(ctx, 22, floorY - 148, 70, 148, '◀ Wohnzimmer', 'living_room', 240, 'arch');
+  }
+
+  function drawSharedBathroom(ctx, w, h, floorY, rm) {
+    // Aqua/Mint Tile Wall & Warm Mosaic Tile Floor
+    const wallG = ctx.createLinearGradient(0, 0, 0, floorY);
+    wallG.addColorStop(0, '#ecfeff');
+    wallG.addColorStop(1, '#cffafe');
+    ctx.fillStyle = wallG;
+    ctx.fillRect(0, 0, w, floorY);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 2;
+    for (let tx = 0; tx < w; tx += 48) {
+      ctx.beginPath();
+      ctx.moveTo(tx, 105);
+      ctx.lineTo(tx, floorY);
+      ctx.stroke();
+    }
+    for (let ty = 105; ty < floorY; ty += 36) {
+      ctx.beginPath();
+      ctx.moveTo(0, ty);
+      ctx.lineTo(w, ty);
+      ctx.stroke();
+    }
+
+    for (let tx = 0; tx < w; tx += 44) {
+      for (let ty = floorY; ty < h; ty += 32) {
+        const even = ((tx / 44) + (ty / 32)) % 2 === 0;
+        ctx.fillStyle = even ? '#f0f9ff' : '#bae6fd';
+        ctx.fillRect(tx, ty, 44, 32);
+      }
+    }
+
+    // Soft Bath Rug
+    ctx.fillStyle = '#fbcfe8';
+    ctx.beginPath();
+    ctx.ellipse(425, floorY + 14, 150, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Nameplate Banner
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(245, 32, 270, 32, [16]);
+    ctx.fill();
+    ctx.strokeStyle = '#0ea5e9';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.font = '800 13px "Outfit", sans-serif';
+    ctx.fillStyle = '#0c4a6e';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`🛁 Gemeinsames Bad${rm ? ` (Du & ${rm.name})` : ''}`, 380, 48);
+    ctx.restore();
+
+    // Double Vanity Sink with 2 Mirrors & 2 Toothbrush Cups (Player + Roommate!)
+    // Oval Mirrors
+    [225, 305].forEach((mx) => {
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.ellipse(mx, floorY - 122, 32, 42, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+
+    // Double Sink Cabinet
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(175, floorY - 68, 180, 68, [10, 10, 0, 0]);
+    ctx.fill();
+    ctx.strokeStyle = '#0ea5e9';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    // 2 Basins & Faucets
+    [225, 305].forEach((sx, idx) => {
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.roundRect(sx - 26, floorY - 72, 52, 10, [6]);
+      ctx.fill();
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(sx - 3, floorY - 84, 6, 12);
+      // 2 Toothbrush cups (pink & mint/blue)
+      ctx.fillStyle = idx === 0 ? '#ec4899' : '#10b981';
+      ctx.fillRect(sx + 16, floorY - 82, 10, 12);
+    });
+
+    bathHotspots.push({
+      x: 170, y: floorY - 110, w: 190, h: 110,
+      standX: 265, action: 'brush', label: 'Doppel-Waschbecken'
+    });
+    drawFloatingHint(ctx, 265, floorY - 178, '🪥 Doppel-Waschbecken', '#0284c7');
+
+    // Towel Rack with 2 Towels (Player + Roommate)
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(385, floorY - 110);
+    ctx.lineTo(445, floorY - 110);
+    ctx.stroke();
+    ctx.fillStyle = '#f472b6';
+    ctx.beginPath();
+    ctx.roundRect(390, floorY - 108, 22, 46, [5]);
+    ctx.fill();
+    ctx.fillStyle = '#34d399';
+    ctx.beginPath();
+    ctx.roundRect(418, floorY - 108, 22, 46, [5]);
+    ctx.fill();
+
+    // Big Cozy Bubble Bathtub on Right!
+    const tubX = 485;
+    const tubW = 225;
+    // Shower/Faucet Pipe
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(tubX + tubW - 22, floorY - 62);
+    ctx.lineTo(tubX + tubW - 22, floorY - 135);
+    ctx.lineTo(tubX + tubW - 44, floorY - 145);
+    ctx.stroke();
+
+    // Bubbles in Tub
+    for (let bi = 0; bi < 9; bi++) {
+      const bx = tubX + 26 + bi * 22;
+      const by = floorY - 64 + Math.sin(animFrame * 0.08 + bi) * (bathAnimTimer > 0 ? 5 : 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.beginPath();
+      ctx.arc(bx, by, 13 + (bi % 2) * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Cute Yellow Rubber Duck!
+    ctx.font = '20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🦆', tubX + 95, floorY - 68 + Math.sin(animFrame * 0.1) * 2);
+
+    // Tub Body
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(tubX, floorY - 62, tubW, 56, [12, 12, 28, 28]);
+    ctx.fill();
+    ctx.strokeStyle = '#0ea5e9';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.roundRect(tubX - 6, floorY - 68, tubW + 12, 11, [6]);
+    ctx.fill();
+
+    bathHotspots.push({
+      x: tubX - 10, y: floorY - 120, w: tubW + 20, h: 120,
+      standX: tubX + 105, action: 'bath', label: 'Badewanne'
+    });
+    drawFloatingHint(ctx, tubX + tubW / 2, floorY - 165, '🛁 Badewanne (Klick!)', '#ec4899');
 
     // Open Archway Back to Living Room
     drawDoorPortal(ctx, 22, floorY - 148, 70, 148, '◀ Wohnzimmer', 'living_room', 240, 'arch');
