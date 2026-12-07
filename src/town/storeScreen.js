@@ -820,15 +820,24 @@ export function setupStoreScreen(stateManager) {
         spawnFX('#10b981', player.x, player.y - 36, 4);
       }
     },
+    onTaskCompleted: (res) => {
+      spawnFX('#10b981', player.x, player.y - 36, 8);
+      updateHeaderStats();
+      renderBasketBar();
+      renderShelfInspector();
+      showToast(`✅ Aufgabe erledigt! +${res.walletGain} 🪙 Bargeld & +${res.bankGain} 🪙 Bank`, 'success');
+    },
     onCompleted: (res, spec) => {
-      spawnFX('#10b981', player.x, player.y - 40, 12);
+      spawnFX('#10b981', player.x, player.y - 40, 14);
       updateHeaderStats();
       renderBasketBar();
       renderShelfInspector();
       const debtNote = res.debtReduced > 0
         ? ` & −${res.debtReduced} 🪙 Schulden abgebaut!`
         : '';
-      const msg = `🎉 ${spec.placeLabel} (${res.shiftLabel}) geschafft! +${res.walletGain} 🪙 Bargeld & +${res.bankGain} 🪙 Bank${debtNote}`;
+      const msg = res.isFinalDay
+        ? `🏆 ${spec.placeLabel} komplett abgeschlossen (${res.daysTotal} Tage)! Abschlussbonus: +${res.walletGain} 🪙 Bargeld & +${res.bankGain} 🪙 Bank${debtNote}`
+        : `🌙 Tag ${res.currentDay}/${res.daysTotal} im ${spec.placeLabel} geschafft! +${res.walletGain} 🪙 Bargeld & +${res.bankGain} 🪙 Bank${debtNote}`;
       showToast(msg, 'success');
       if (statusEl) statusEl.textContent = msg;
     },

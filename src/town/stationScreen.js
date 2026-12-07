@@ -19,7 +19,7 @@ const STATION_META = {
     icon: '👮‍♀️',
     role: 'Polizistin in Traumstadt',
     title: '🚓 Polizeiwache Traumstadt',
-    subtitle: 'Frag nach einem Polizei-Praktikum oder kläre offene Laden-Schulden per Kompromiss, Geldstrafe oder Zelle!',
+    subtitle: 'Frag nach einem mehrtägigen Polizei-Praktikum oder lass bei offenen Schulden die Polizei entscheiden!',
     wallA: '#eff6ff',
     wallB: '#dbeafe',
     floorA: '#f8fafc',
@@ -60,7 +60,13 @@ const STATION_META = {
 };
 
 const FINE_COINS = 5;
-const JAIL_SECONDS = 12;
+
+function formatJailTime(sec) {
+  const safe = Math.max(0, Math.floor(sec || 0));
+  const mins = Math.floor(safe / 60);
+  const rem = safe % 60;
+  return mins > 0 ? `${mins}:${String(rem).padStart(2, '0')} Min. (${safe}s)` : `${safe}s`;
+}
 
 export function setupStationScreen(stateManager) {
   const screenEl = document.getElementById('station-screen');
@@ -202,14 +208,21 @@ export function setupStationScreen(stateManager) {
         spawnFX(getMeta().accent, player.x, player.y - 34, 4);
       }
     },
+    onTaskCompleted: (res) => {
+      spawnFX(getMeta().accent, player.x, player.y - 36, 8);
+      updateHeaderStats();
+      showToast(`✅ Aufgabe erledigt! +${res.walletGain} 🪙 Bargeld & +${res.bankGain} 🪙 Bank`, 'success');
+    },
     onCompleted: (res, spec) => {
-      spawnFX('#10b981', player.x, player.y - 40, 12);
+      spawnFX('#10b981', player.x, player.y - 40, 14);
       updateHeaderStats();
       renderDebtBox();
       const debtNote = res.debtReduced > 0
         ? ` & −${res.debtReduced} 🪙 Schulden abgebaut!`
         : '';
-      const msg = `🎉 ${spec.placeLabel} (${res.shiftLabel}) geschafft! +${res.walletGain} 🪙 Bargeld & +${res.bankGain} 🪙 Bank${debtNote}`;
+      const msg = res.isFinalDay
+        ? `🏆 ${spec.placeLabel} komplett abgeschlossen (${res.daysTotal} Tage)! Abschlussbonus: +${res.walletGain} 🪙 Bargeld & +${res.bankGain} 🪙 Bank${debtNote}`
+        : `🌙 Tag ${res.currentDay}/${res.daysTotal} im ${spec.placeLabel} geschafft! +${res.walletGain} 🪙 Bargeld & +${res.bankGain} 🪙 Bank${debtNote}`;
       showToast(msg, 'success');
       if (statusEl) statusEl.textContent = msg;
     },
@@ -219,50 +232,77 @@ export function setupStationScreen(stateManager) {
     onToast: showToast
   });
 
-  function startJailSentence() {
-    if (jailSecondsLeft > 0) return;
+  function hasPendingJailVerdict() {
+    const info = BankManager.getDebtInfo();
+    return info.debt > 0 && info.policeVerdict?.decision === 'jail';
+  }
+
+  function finishJailSentence() {
+    if (jailInterval) {
+      clearInterval(jailInterval);
+      jailInterval = null;
+    }
+    jailSecondsLeft = 0;
+    const res = BankManager.serveJailTime();
+    MailboxManager.markDebtLettersResolved();
+    player.x = 585;
+    player.y = 315;
+    player.facing = -1;
+    officer.speechText = 'Lange Strafe abgesessen! Alles Gute für den Neustart! 🤝';
+    officer.speechTimer = 185;
+    spawnFX('#10b981', player.x, player.y - 30, 16);
+    updateHeaderStats();
+    renderDebtBox();
+    showToast(`🔓 Wieder frei! Deine ${res.clearedDebt} 🪙 Schulden wurden durch die Gefängniszeit getilgt.`, 'success');
+    if (statusEl) statusEl.textContent = '🔓 Entlassen! Deine offenen Schulden sind komplett getilgt.';
+  }
+
+  function startJailTicker() {
+    if (jailInterval) clearInterval(jailInterval);
+    jailInterval = setInterval(() => {
+      const jStatus = BankManager.getJailStatus();
+      if (!jStatus.inJail) {
+        if (jStatus.expiredUnclaimed) {
+          finishJailSentence();
+        } else {
+          clearInterval(jailInterval);
+          jailInterval = null;
+          jailSecondsLeft = 0;
+          renderDebtBox();
+        }
+        return;
+      }
+      jailSecondsLeft = jStatus.remainingSec;
+      renderDebtBox();
+    }, 1000);
+  }
+
+  function startJailSentence(durationSec = null) {
+    const jStatus = BankManager.getJailStatus();
+    if (jStatus.inJail) {
+      jailSecondsLeft = jStatus.remainingSec;
+      startJailTicker();
+      renderDebtBox();
+      return;
+    }
+    const debtInfo = BankManager.getDebtInfo();
+    const dur = durationSec || debtInfo.policeVerdict?.jailSeconds || BankManager.calculateJailSeconds(debtInfo.debt, debtInfo.jailCount);
+    BankManager.startJailSentence(dur);
     praktikumCtrl.reset();
-    jailSecondsLeft = JAIL_SECONDS;
+    jailSecondsLeft = dur;
     player.targetX = null;
     player.targetY = null;
     player.pendingAction = null;
     player.x = 705;
     player.y = 266;
     player.facing = -1;
-    officer.speechText = `In der Zelle für ${JAIL_SECONDS}s — danach bist du schuldenfrei!`;
-    officer.speechTimer = 175;
-    player.speechText = 'Oh je… kurz in der Gefängniszelle absitzen!';
-    player.speechTimer = 150;
+    officer.speechText = `Ab in die Zelle für ${formatJailTime(dur)} — danach bist du schuldenfrei!`;
+    officer.speechTimer = 190;
+    player.speechText = `Oh je… ${formatJailTime(dur)} in der Gefängniszelle absitzen!`;
+    player.speechTimer = 160;
     spawnFX('#64748b', 705, 230, 12);
-    if (statusEl) statusEl.textContent = `🔒 Du sitzt ${JAIL_SECONDS} Sekunden in der Zelle — danach werden deine Schulden erlassen!`;
-
-    if (jailInterval) clearInterval(jailInterval);
-    jailInterval = setInterval(() => {
-      if (jailSecondsLeft <= 0) {
-        clearInterval(jailInterval);
-        jailInterval = null;
-        return;
-      }
-      jailSecondsLeft -= 1;
-      if (jailSecondsLeft <= 0) {
-        clearInterval(jailInterval);
-        jailInterval = null;
-        const res = BankManager.serveJailTime();
-        MailboxManager.markDebtLettersResolved();
-        player.x = 585;
-        player.y = 315;
-        player.facing = -1;
-        officer.speechText = 'Strafe abgesessen! Alles Gute für den Neustart! 🤝';
-        officer.speechTimer = 175;
-        spawnFX('#10b981', player.x, player.y - 30, 16);
-        updateHeaderStats();
-        renderDebtBox();
-        showToast(`🔓 Wieder frei! Deine ${res.clearedDebt} 🪙 Schulden wurden durch die Gefängniszeit getilgt.`, 'success');
-        if (statusEl) statusEl.textContent = '🔓 Entlassen! Deine offenen Schulden sind komplett getilgt.';
-      } else {
-        renderDebtBox();
-      }
-    }, 1000);
+    if (statusEl) statusEl.textContent = `🔒 Du sitzt ${formatJailTime(dur)} in der Zelle — danach werden deine Schulden erlassen!`;
+    startJailTicker();
     renderDebtBox();
   }
 
@@ -274,29 +314,44 @@ export function setupStationScreen(stateManager) {
       return;
     }
 
-    const debtInfo = BankManager.getDebtInfo();
-    const debt = debtInfo.debt;
-
-    if (jailSecondsLeft > 0) {
+    const jStatus = BankManager.getJailStatus();
+    if (jStatus.inJail) {
+      jailSecondsLeft = jStatus.remainingSec;
+      const pct = Math.max(4, Math.min(100, Math.round(((jStatus.totalSec - jStatus.remainingSec) / jStatus.totalSec) * 100)));
       debtBoxEl.classList.remove('hidden');
       debtBoxEl.innerHTML = `
         <div class="station-debt-card is-jail">
-          <strong>🔒 In der Gefängniszelle</strong>
-          <p>Noch <strong>${jailSecondsLeft} Sekunden</strong>, bis deine Strafe abgesessen ist!</p>
-          <button type="button" id="jailReadBookBtn" class="btn btn-small btn-secondary">📖 Buch lesen (Zeit vertreiben)</button>
+          <div class="praktikum-head">
+            <strong>🔒 In der Gefängniszelle</strong>
+            <span>${formatJailTime(jStatus.remainingSec)}</span>
+          </div>
+          <p>Du sitzt deine Haftstrafe ab — insgesamt <strong>${formatJailTime(jStatus.totalSec)}</strong>. Danach bist du schuldenfrei!</p>
+          <div class="praktikum-progress-bar">
+            <div class="praktikum-progress-fill" style="width:${pct}%"></div>
+          </div>
+          <button type="button" id="jailReadBookBtn" class="btn btn-small btn-secondary">📖 Buch lesen (−3s, alle 15s)</button>
         </div>
       `;
       const readBtn = debtBoxEl.querySelector('#jailReadBookBtn');
       if (readBtn) {
         readBtn.addEventListener('click', () => {
+          const bookRes = BankManager.useJailBookCooldown();
           player.speechText = '📖 Spannendes Buch in der Zelle!';
           player.speechTimer = 120;
-          if (jailSecondsLeft > 2) jailSecondsLeft -= 1;
+          if (bookRes.ok) {
+            jailSecondsLeft = bookRes.remainingSec;
+            showToast(`📖 Etwas gelesen: −3 Sekunden! Noch ${formatJailTime(jailSecondsLeft)}.`, 'info');
+          } else if (bookRes.reason === 'cooldown') {
+            showToast(`📖 Du blätterst im Buch (Zeit-Bonus wieder in ${bookRes.waitSec}s).`, 'info');
+          }
           renderDebtBox();
         });
       }
       return;
     }
+
+    const debtInfo = BankManager.getDebtInfo();
+    const debt = debtInfo.debt;
 
     if (debt <= 0) {
       debtBoxEl.classList.remove('hidden');
@@ -314,6 +369,51 @@ export function setupStationScreen(stateManager) {
     const totalFine = debt + FINE_COINS;
     const totalFunds = BankManager.getBalance() + ShopManager.getCoins();
     const canCompromise = !debtInfo.compromiseUsedCycle && debtInfo.debtStage < 2;
+    const verdict = debtInfo.policeVerdict;
+
+    if (verdict && (verdict.decision === 'pay' || verdict.decision === 'jail')) {
+      const isJail = verdict.decision === 'jail';
+      debtBoxEl.innerHTML = `
+        <div class="station-debt-card">
+          <div class="praktikum-head">
+            <strong>👮‍♀️ Polizei-Entscheidung</strong>
+            <span>${isJail ? '🔒 Gefängnis' : `💸 ${totalFine} 🪙 zahlen`}</span>
+          </div>
+          <p class="praktikum-desc">${verdict.reason}</p>
+          <div class="station-debt-actions">
+            ${isJail
+              ? `<button type="button" id="stGoJailBtn" class="btn btn-small btn-secondary">🔒 In die Gefängniszelle gehen (${formatJailTime(verdict.jailSeconds)})</button>`
+              : `<button type="button" id="stPayFineBtn" class="btn btn-small btn-earn">💸 Geldstrafe &amp; Schulden zahlen (${totalFine} 🪙)</button>`}
+          </div>
+        </div>
+      `;
+
+      const fineBtn = debtBoxEl.querySelector('#stPayFineBtn');
+      if (fineBtn) {
+        fineBtn.addEventListener('click', () => {
+          const res = BankManager.payPoliceFine(FINE_COINS);
+          if (!res.ok) {
+            showToast(`⚠️ Dir fehlen noch ${res.missing} 🪙 (Bank + Bargeld: ${totalFunds} 🪙). Verdiene Geld oder sprich die Polizei erneut an!`, 'warn');
+            return;
+          }
+          MailboxManager.markDebtLettersResolved();
+          officer.speechText = 'Geldstrafe & Schulden komplett beglichen! Danke! ✅';
+          officer.speechTimer = 160;
+          spawnFX('#10b981', player.x, player.y - 30, 14);
+          updateHeaderStats();
+          renderDebtBox();
+          showToast(`✅ Geldstrafe (${FINE_COINS} 🪙) + ${res.debtCleared} 🪙 Schulden bezahlt!`, 'success');
+        });
+      }
+
+      const jailBtn = debtBoxEl.querySelector('#stGoJailBtn');
+      if (jailBtn) {
+        jailBtn.addEventListener('click', () => {
+          navigateInStation(620, 285, () => startJailSentence(verdict.jailSeconds));
+        });
+      }
+      return;
+    }
 
     debtBoxEl.innerHTML = `
       <div class="station-debt-card">
@@ -321,14 +421,17 @@ export function setupStationScreen(stateManager) {
           <strong>⚖️ Schulden-Klärung</strong>
           <span>${debt} 🪙 offen (+${FINE_COINS} 🪙 Strafe)</span>
         </div>
-        <p class="praktikum-desc">Laden: <strong>${debtInfo.debtStoreName || 'Stadt-Laden'}</strong> · Wähle Kompromiss, Geldstrafe oder Gefängnis:</p>
+        <p class="praktikum-desc">Laden: <strong>${debtInfo.debtStoreName || 'Stadt-Laden'}</strong> · ${
+          canCompromise
+            ? 'Du kannst noch einen Kompromiss vorschlagen — sonst entscheidet die Polizei über Geldstrafe oder Gefängnis:'
+            : 'Kompromiss ist nicht mehr möglich — die Polizei entscheidet jetzt, ob du zahlen darfst oder ins Gefängnis musst:'
+        }</p>
         <div class="station-debt-actions">
           ${canCompromise
             ? `<button type="button" id="stCompRateBtn" class="btn btn-small btn-primary">🤝 Kompromiss: ${installment} 🪙 Rate</button>
-               <button type="button" id="stCompPraktBtn" class="btn btn-small btn-home">💼 Kompromiss: Praktikum (−15 🪙)</button>`
-            : '<div class="station-compromise-note">⚠️ Kompromiss nicht mehr möglich — jetzt Geldstrafe oder Gefängnis!</div>'}
-          <button type="button" id="stPayFineBtn" class="btn btn-small btn-earn">💸 Geldstrafe zahlen (${totalFine} 🪙)</button>
-          <button type="button" id="stGoJailBtn" class="btn btn-small btn-secondary">🔒 Ins Gefängnis gehen (${JAIL_SECONDS}s)</button>
+               <button type="button" id="stCompPraktBtn" class="btn btn-small btn-home">💼 Kompromiss: Schulden-Praktikum (−8 🪙/Tag)</button>`
+            : '<div class="station-compromise-note">⚠️ Keine Kompromiss-Frist mehr — die Polizei trifft jetzt das Urteil!</div>'}
+          <button type="button" id="stPoliceDecideBtn" class="btn btn-small btn-earn">👮‍♀️ Polizei entscheiden lassen (Zahlen oder Gefängnis)</button>
         </div>
       </div>
     `;
@@ -338,7 +441,7 @@ export function setupStationScreen(stateManager) {
       rateBtn.addEventListener('click', () => {
         const res = BankManager.makeCompromise('installment');
         if (!res.ok) {
-          showToast(`⚠️ Nicht genug Geld für die ${installment} 🪙 Rate! Dann bleibt Geldstrafe oder Gefängnis.`, 'warn');
+          showToast(`⚠️ Nicht genug Geld für die ${installment} 🪙 Rate! Dann entscheidet die Polizei.`, 'warn');
           return;
         }
         MailboxManager.markDebtLettersResolved();
@@ -358,35 +461,28 @@ export function setupStationScreen(stateManager) {
           showToast('⚠️ Schulden-Praktikum wurde schon genutzt!', 'warn');
           return;
         }
-        officer.speechText = 'Abgemacht! Sprechen wir direkt dein Praktikum ab (-15 bis -25 🪙)!';
+        officer.speechText = 'Abgemacht! Sprechen wir direkt dein mehrtägiges Praktikum ab!';
         officer.speechTimer = 165;
         renderDebtBox();
         praktikumCtrl.beginNegotiation('Schulden-Praktikum');
       });
     }
 
-    const fineBtn = debtBoxEl.querySelector('#stPayFineBtn');
-    if (fineBtn) {
-      fineBtn.addEventListener('click', () => {
-        const res = BankManager.payPoliceFine(FINE_COINS);
-        if (!res.ok) {
-          showToast(`🔒 Dir fehlen ${res.missing} 🪙 (Bank + Bargeld: ${totalFunds} 🪙). Dann bleibt nur das Gefängnis!`, 'warn');
-          return;
-        }
-        MailboxManager.markDebtLettersResolved();
-        officer.speechText = 'Geldstrafe & Schulden komplett beglichen! Danke! ✅';
-        officer.speechTimer = 160;
-        spawnFX('#10b981', player.x, player.y - 30, 14);
-        updateHeaderStats();
+    const decideBtn = debtBoxEl.querySelector('#stPoliceDecideBtn');
+    if (decideBtn) {
+      decideBtn.addEventListener('click', () => {
+        const res = BankManager.decidePoliceDebtOutcome(FINE_COINS);
+        if (!res) return;
+        officer.speechText = res.decision === 'jail'
+          ? `Urteil: Ab ins Gefängnis für ${formatJailTime(res.jailSeconds)}! 🔒`
+          : `Urteil: Du darfst mit ${res.totalDue} 🪙 bezahlen! 💸`;
+        officer.speechTimer = 200;
+        player.speechText = res.decision === 'jail'
+          ? 'Oh nein… die Polizei schickt mich in die Zelle!'
+          : 'Puh, ich darf die Geldstrafe bezahlen!';
+        player.speechTimer = 150;
+        if (statusEl) statusEl.textContent = res.reason;
         renderDebtBox();
-        showToast(`✅ Geldstrafe (${FINE_COINS} 🪙) + ${res.debtCleared} 🪙 Schulden bezahlt!`, 'success');
-      });
-    }
-
-    const jailBtn = debtBoxEl.querySelector('#stGoJailBtn');
-    if (jailBtn) {
-      jailBtn.addEventListener('click', () => {
-        navigateInStation(620, 285, () => startJailSentence());
       });
     }
   }
@@ -514,7 +610,11 @@ export function setupStationScreen(stateManager) {
   if (backTownBtn) {
     backTownBtn.addEventListener('click', () => {
       if (jailSecondsLeft > 0) {
-        showToast(`🔒 Noch ${jailSecondsLeft} Sekunden in der Zelle — danach bist du wieder frei!`, 'warn');
+        showToast(`🔒 Noch ${formatJailTime(jailSecondsLeft)} in der Zelle — danach bist du wieder frei!`, 'warn');
+        return;
+      }
+      if (activeMode === 'police' && hasPendingJailVerdict()) {
+        showToast('🔒 Die Polizei hat Gefängnis angeordnet — geh zuerst rechts in deine Zelle!', 'warn');
         return;
       }
       stateManager.setState('TOWN', { from: activeMode === 'fire' ? 'STATION_FIRE' : 'STATION_POLICE' });
@@ -524,7 +624,11 @@ export function setupStationScreen(stateManager) {
   if (toHomeBtn) {
     toHomeBtn.addEventListener('click', () => {
       if (jailSecondsLeft > 0) {
-        showToast(`🔒 Noch ${jailSecondsLeft} Sekunden in der Zelle!`, 'warn');
+        showToast(`🔒 Noch ${formatJailTime(jailSecondsLeft)} in der Zelle!`, 'warn');
+        return;
+      }
+      if (activeMode === 'police' && hasPendingJailVerdict()) {
+        showToast('🔒 Die Polizei hat Gefängnis angeordnet — geh zuerst in die Zelle!', 'warn');
         return;
       }
       stateManager.setState('HOME', { room: 'living_room' });
@@ -534,7 +638,7 @@ export function setupStationScreen(stateManager) {
   if (canvas) {
     canvas.addEventListener('click', (e) => {
       if (jailSecondsLeft > 0) {
-        showToast(`🔒 Noch ${jailSecondsLeft} Sekunden in der Zelle!`, 'warn');
+        showToast(`🔒 Noch ${formatJailTime(jailSecondsLeft)} in der Zelle!`, 'warn');
         return;
       }
       const rect = canvas.getBoundingClientRect();
@@ -542,6 +646,10 @@ export function setupStationScreen(stateManager) {
       const cy = ((e.clientY - rect.top) / rect.height) * canvas.height;
 
       if (cx <= 95 && cy >= 85 && cy <= 265) {
+        if (activeMode === 'police' && hasPendingJailVerdict()) {
+          showToast('🔒 Die Polizei hat Gefängnis angeordnet — geh zuerst in die Zelle!', 'warn');
+          return;
+        }
         navigateInStation(72, 278, () => {
           stateManager.setState('TOWN', { from: activeMode === 'fire' ? 'STATION_FIRE' : 'STATION_POLICE' });
         });
@@ -567,9 +675,14 @@ export function setupStationScreen(stateManager) {
 
       if (activeMode === 'police' && cx >= 595 && cy <= 300) {
         if (BankManager.getDebt() > 0) {
-          navigateInStation(620, 285, () => {
-            showToast('⚖️ Wähle rechts, ob du Kompromiss, Geldstrafe oder Gefängnis willst!', 'info');
-          });
+          const info = BankManager.getDebtInfo();
+          if (info.policeVerdict?.decision === 'jail') {
+            navigateInStation(620, 285, () => startJailSentence(info.policeVerdict.jailSeconds));
+          } else {
+            navigateInStation(620, 285, () => {
+              showToast('⚖️ Kläre rechts dein Urteil mit der Polizei!', 'info');
+            });
+          }
         } else {
           navigateInStation(590, 295, () => {
             showToast('🔒 Die Gefängniszelle ist leer — du hast keine Schulden!', 'info');
@@ -774,8 +887,11 @@ export function setupStationScreen(stateManager) {
       ctx.fill();
       ctx.font = '800 10.5px "Plus Jakarta Sans", sans-serif';
       ctx.fillStyle = '#ffffff';
+      const cellMins = Math.floor(jailSecondsLeft / 60);
+      const cellRem = jailSecondsLeft % 60;
+      const cellTimeStr = cellMins > 0 ? `${cellMins}:${String(cellRem).padStart(2, '0')}` : `${jailSecondsLeft}s`;
       ctx.fillText(
-        jailSecondsLeft > 0 ? `🔒 ZELLE (${jailSecondsLeft}s)` : '🔒 Gefängniszelle',
+        jailSecondsLeft > 0 ? `🔒 ZELLE (${cellTimeStr})` : '🔒 Gefängniszelle',
         707,
         94
       );
@@ -911,19 +1027,51 @@ export function setupStationScreen(stateManager) {
   }
 
   function enterStation(payload = {}) {
-    activeMode = payload.stationType === 'fire' ? 'fire' : 'police';
+    const jStatus = BankManager.getJailStatus();
+    if (jStatus.expiredUnclaimed) {
+      BankManager.serveJailTime();
+      MailboxManager.markDebtLettersResolved();
+    }
+
+    activeMode = jStatus.inJail ? 'police' : (payload.stationType === 'fire' ? 'fire' : 'police');
     praktikumCtrl.reset();
-    player.x = 118;
-    player.y = 332;
-    player.facing = 1;
-    player.targetX = null;
-    player.targetY = null;
-    player.pendingAction = null;
-    player.speechTimer = 0;
-    petFollowers.reset(player.x, player.y + 4);
     if (toastEl) toastEl.classList.add('hidden');
     updateHeaderStats();
-    switchStationMode(activeMode);
+
+    if (jStatus.inJail) {
+      jailSecondsLeft = jStatus.remainingSec;
+      player.x = 705;
+      player.y = 266;
+      player.facing = -1;
+      player.targetX = null;
+      player.targetY = null;
+      player.pendingAction = null;
+      player.speechTimer = 0;
+      petFollowers.reset(player.x, player.y + 4);
+      const meta = STATION_META.police;
+      if (titleEl) titleEl.textContent = meta.title;
+      if (subtitleEl) subtitleEl.textContent = meta.subtitle;
+      if (modePoliceBtn) modePoliceBtn.classList.add('active');
+      if (modeFireBtn) modeFireBtn.classList.remove('active');
+      officer.speechText = `Du sitzt noch ${formatJailTime(jStatus.remainingSec)} in der Zelle!`;
+      officer.speechTimer = 175;
+      if (statusEl) statusEl.textContent = `🔒 Du bist noch ${formatJailTime(jStatus.remainingSec)} in der Gefängniszelle!`;
+      renderDebtBox();
+      praktikumCtrl.render();
+      talkPanel.refresh();
+      startJailTicker();
+    } else {
+      jailSecondsLeft = 0;
+      player.x = 118;
+      player.y = 332;
+      player.facing = 1;
+      player.targetX = null;
+      player.targetY = null;
+      player.pendingAction = null;
+      player.speechTimer = 0;
+      petFollowers.reset(player.x, player.y + 4);
+      switchStationMode(activeMode);
+    }
     if (screenEl) screenEl.scrollTop = 0;
   }
 
@@ -950,6 +1098,10 @@ export function setupStationScreen(stateManager) {
       enterStation(payload || {});
       startLoop();
     } else {
+      if (jailInterval) {
+        clearInterval(jailInterval);
+        jailInterval = null;
+      }
       praktikumCtrl.dispose();
       stopLoop();
     }

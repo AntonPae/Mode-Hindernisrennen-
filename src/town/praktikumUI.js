@@ -1,4 +1,4 @@
-import { PraktikumManager, PRAKTIKUM_SHIFTS } from './praktikumData.js';
+import { PraktikumManager, PRAKTIKUM_SHIFTS, estimatePraktikumTotalCoins } from './praktikumData.js';
 
 export function createPraktikumController({
   boxEl,
@@ -9,39 +9,84 @@ export function createPraktikumController({
   onNpcSpeak,
   onPlayerSpeak,
   onWorkTick,
+  onTaskCompleted,
   onCompleted,
   onStatus,
   onToast,
   inlineCard = false
 }) {
-  let phase = 'idle'; // 'idle' | 'negotiating' | 'active'
+  let phase = 'idle'; // 'idle' | 'negotiating' | 'active' | 'between_days'
   let selectedFocusIdx = 0;
   let selectedShiftId = 'standard';
   let customNote = '';
-  let doneSteps = new Set();
   let workingStepId = null;
   let workingSecondsLeft = 0;
   let workingTotalSeconds = 1;
   let workTimer = null;
+  let restTimer = null;
 
-  function clearWorkTimer() {
+  function clearTimers() {
     if (workTimer) {
       clearInterval(workTimer);
       workTimer = null;
     }
+    if (restTimer) {
+      clearInterval(restTimer);
+      restTimer = null;
+    }
+  }
+
+  function syncFromStorage() {
+    const placeId = getPlaceId();
+    const active = PraktikumManager.getActive(placeId);
+    if (!active) {
+      if (phase === 'active' || phase === 'between_days') {
+        phase = 'idle';
+      }
+      workingStepId = null;
+      return null;
+    }
+    selectedFocusIdx = active.focusIdx || 0;
+    selectedShiftId = active.shiftId || 'standard';
+    customNote = active.customNote || '';
+    phase = active.phase === 'between_days' ? 'between_days' : 'active';
+    return active;
+  }
+
+  function ensureRestTimer() {
+    const placeId = getPlaceId();
+    const rem = PraktikumManager.getBetweenDaysRemainingSec(placeId);
+    if (phase === 'between_days' && rem > 0) {
+      if (!restTimer) {
+        restTimer = setInterval(() => {
+          const left = PraktikumManager.getBetweenDaysRemainingSec(getPlaceId());
+          render();
+          if (left <= 0) {
+            clearInterval(restTimer);
+            restTimer = null;
+          }
+        }, 1000);
+      }
+    } else if (restTimer) {
+      clearInterval(restTimer);
+      restTimer = null;
+    }
   }
 
   function reset() {
-    clearWorkTimer();
-    phase = 'idle';
-    selectedFocusIdx = 0;
-    selectedShiftId = 'standard';
-    customNote = '';
-    doneSteps = new Set();
+    clearTimers();
     workingStepId = null;
     workingSecondsLeft = 0;
     workingTotalSeconds = 1;
+    phase = 'idle';
+    const active = syncFromStorage();
+    if (!active) {
+      selectedFocusIdx = 0;
+      selectedShiftId = 'standard';
+      customNote = '';
+    }
     render();
+    ensureRestTimer();
   }
 
   function getActiveShift() {
@@ -52,8 +97,8 @@ export function createPraktikumController({
     const q = String(phrase || '').toLowerCase();
     const spec = PraktikumManager.getSpec(getPlaceId());
     if (!spec) return;
-    if (/(kurz|schnell|klein|schnupper)/i.test(q)) selectedShiftId = 'short';
-    else if (/(lang|groß|profi|ganz|viel)/i.test(q)) selectedShiftId = 'pro';
+    if (/(kurz|schnell|klein|schnupper|2\s*tag)/i.test(q)) selectedShiftId = 'short';
+    else if (/(lang|groß|profi|ganz|viel|woche|5\s*tag)/i.test(q)) selectedShiftId = 'pro';
 
     if (Array.isArray(spec.focusOptions)) {
       const idx = spec.focusOptions.findIndex((opt) => {
@@ -68,6 +113,21 @@ export function createPraktikumController({
     const placeId = getPlaceId();
     const spec = PraktikumManager.getSpec(placeId);
     if (!spec) return;
+
+    const active = syncFromStorage();
+    if (active) {
+      render();
+      if (onToast) {
+        onToast(
+          active.phase === 'between_days'
+            ? `🌙 Dein ${active.daysTotal}-Tage-Praktikum läuft (Tag ${active.currentDay} geschafft)!`
+            : `💼 Dein Praktikum läuft schon (Tag ${active.currentDay}/${active.daysTotal})!`,
+          'info'
+        );
+      }
+      return;
+    }
+
     const cd = PraktikumManager.getCooldownRemainingSec(placeId);
     if (cd > 0) {
       const msg = `Gerade war erst ein Praktikum — in ${cd}s wieder!`;
@@ -76,15 +136,12 @@ export function createPraktikumController({
       render();
       return;
     }
-    if (phase === 'active') {
-      if (onToast) onToast('💼 Dein abgesprochenes Praktikum läuft schon!', 'info');
-      return;
-    }
+
     applyPhraseHints(phrase);
     phase = 'negotiating';
-    if (onPlayerSpeak) onPlayerSpeak('Können wir ein Praktikum absprechen? 💼', 135);
+    if (onPlayerSpeak) onPlayerSpeak('Können wir ein mehrtägiges Praktikum absprechen? 💼', 135);
     if (onNpcSpeak) onNpcSpeak(spec.npcAskLine, 190);
-    if (onStatus) onStatus(`💬 Sprich mit ${getNpcName ? getNpcName() : spec.npcShort} deinen Schwerpunkt & die Dauer ab!`);
+    if (onStatus) onStatus(`💬 Sprich mit ${getNpcName ? getNpcName() : spec.npcShort} deinen Schwerpunkt & die Tage ab!`);
     render();
   }
 
@@ -94,68 +151,132 @@ export function createPraktikumController({
     if (!spec) return;
     const shift = getActiveShift();
     const focusLabel = (spec.focusOptions && spec.focusOptions[selectedFocusIdx]) || '';
+
+    PraktikumManager.startPraktikum(placeId, {
+      shiftId: shift.id,
+      focusIdx: selectedFocusIdx,
+      focusLabel,
+      customNote
+    });
+
     phase = 'active';
-    doneSteps = new Set();
     workingStepId = null;
     const notePart = customNote.trim() ? ` („${customNote.trim()}“)` : '';
     if (onPlayerSpeak) onPlayerSpeak(`Abgemacht: ${focusLabel} – ${shift.label}!${notePart}`, 155);
-    if (onNpcSpeak) onNpcSpeak(`${shift.npcReply} ${spec.npcApprove}`, 200);
-    if (onStatus) onStatus(`🤝 Abgesprochen! Erledige jetzt nacheinander deine 3 Praktikums-Aufgaben (mit echter Arbeitszeit).`);
+    if (onNpcSpeak) onNpcSpeak(`${shift.npcReply} Los geht’s mit Tag 1/${shift.days}!`, 200);
+    if (onStatus) {
+      onStatus(`🤝 Abgemacht (${shift.label})! Tag 1/${shift.days}: Erledige deine 3 Aufgaben — jede zahlt sofort Lohn!`);
+    }
+    render();
+  }
+
+  function startNextDayFlow() {
+    const placeId = getPlaceId();
+    const spec = PraktikumManager.getSpec(placeId);
+    if (!spec) return;
+    const res = PraktikumManager.startNextDay(placeId);
+    if (!res.ok) {
+      if (onToast && res.waitSec) {
+        onToast(`☕ Noch ${res.waitSec}s Pause bis zum nächsten Arbeitstag (oder kurz zu Hause schlafen)!`, 'info');
+      }
+      render();
+      ensureRestTimer();
+      return;
+    }
+    phase = 'active';
+    workingStepId = null;
+    if (onNpcSpeak) onNpcSpeak(`Guten Morgen! Willkommen zu Tag ${res.active.currentDay}/${res.active.daysTotal}! ☀️`, 165);
+    if (onPlayerSpeak) onPlayerSpeak(`Tag ${res.active.currentDay} — ich bin bereit! 💪`, 125);
+    if (onStatus) onStatus(`☀️ Tag ${res.active.currentDay}/${res.active.daysTotal} gestartet! Bearbeite deine 3 Aufgaben.`);
     render();
   }
 
   function startStepWork(stepId) {
     const placeId = getPlaceId();
     const spec = PraktikumManager.getSpec(placeId);
-    if (!spec || phase !== 'active' || workingStepId) return;
+    const active = syncFromStorage();
+    if (!spec || !active || phase !== 'active' || workingStepId) return;
     const step = spec.steps.find((s) => s.id === stepId);
-    if (!step || doneSteps.has(stepId)) return;
+    const doneSet = new Set(active.doneStepIds || []);
+    if (!step || doneSet.has(stepId)) return;
 
-    const shift = getActiveShift();
-    const totalSec = shift.stepSeconds || 7;
+    const shift = PRAKTIKUM_SHIFTS.find((s) => s.id === active.shiftId) || getActiveShift();
+    const totalSec = shift.stepSeconds || 8;
     const stepIndex = spec.steps.findIndex((s) => s.id === stepId);
 
     const beginTimer = () => {
       if (phase !== 'active') return;
-      clearWorkTimer();
+      if (workTimer) {
+        clearInterval(workTimer);
+        workTimer = null;
+      }
       workingStepId = step.id;
       workingTotalSeconds = totalSec;
       workingSecondsLeft = totalSec;
       if (onPlayerSpeak) onPlayerSpeak(step.workingText, totalSec * 60);
       if (onWorkTick) onWorkTick(step, stepIndex);
-      if (onStatus) onStatus(`⏳ Bei der Arbeit: ${step.workingText} (noch ${workingSecondsLeft}s)`);
+      if (onStatus) onStatus(`⏳ Tag ${active.currentDay}/${active.daysTotal}: ${step.workingText} (noch ${workingSecondsLeft}s)`);
       render();
 
       workTimer = setInterval(() => {
         if (phase !== 'active') {
-          clearWorkTimer();
+          clearInterval(workTimer);
+          workTimer = null;
           return;
         }
         workingSecondsLeft -= 1;
         if (onWorkTick) onWorkTick(step, stepIndex);
 
         if (workingSecondsLeft <= 0) {
-          clearWorkTimer();
+          clearInterval(workTimer);
+          workTimer = null;
           workingStepId = null;
-          doneSteps.add(step.id);
-          if (onNpcSpeak) onNpcSpeak(step.doneText, 145);
-
-          if (doneSteps.size >= spec.steps.length) {
-            const focusLabel = (spec.focusOptions && spec.focusOptions[selectedFocusIdx]) || '';
-            const res = PraktikumManager.completePraktikum(placeId, {
-              shiftId: selectedShiftId,
-              focusLabel
-            });
-            phase = 'idle';
-            doneSteps = new Set();
-            if (onCompleted) onCompleted(res, spec);
-          } else {
-            if (onStatus) onStatus(`✅ Geschafft! Noch ${spec.steps.length - doneSteps.size} Aufgabe(n) aus eurer Absprache.`);
+          const res = PraktikumManager.completeTaskStep(placeId, step.id);
+          if (!res.ok) {
+            syncFromStorage();
+            render();
+            return;
           }
-        } else if (onStatus) {
-          onStatus(`⏳ ${step.workingText} (noch ${workingSecondsLeft}s)`);
+
+          if (onNpcSpeak) {
+            onNpcSpeak(
+              res.isFinalDay
+                ? `Geschafft! Alle ${res.daysTotal} Praktikumstage sind fertig! 🏆`
+                : res.isDayCompleted
+                  ? `Feierabend für Tag ${res.currentDay}/${res.daysTotal}! Ruh dich kurz aus! 🌙`
+                  : `${step.doneText} (+${res.walletGain} 🪙 & +${res.bankGain} 🪙 Bank)`,
+              165
+            );
+          }
+
+          if (res.isFinalDay) {
+            phase = 'idle';
+            if (onCompleted) onCompleted(res, spec);
+          } else if (res.isDayCompleted) {
+            phase = 'between_days';
+            if (onCompleted) onCompleted(res, spec);
+            if (onStatus) {
+              onStatus(`🌙 Tag ${res.currentDay}/${res.daysTotal} geschafft (+${res.walletGain} 🪙 & +${res.bankGain} 🪙 Bank)! Kurze Nachtpause bis Tag ${res.currentDay + 1}.`);
+            }
+            ensureRestTimer();
+          } else {
+            if (onTaskCompleted) onTaskCompleted(res, step, spec);
+            else if (onToast) {
+              onToast(`✅ Aufgabe erledigt! +${res.walletGain} 🪙 Bargeld & +${res.bankGain} 🪙 Bank`, 'success');
+            }
+            if (onStatus) {
+              onStatus(`✅ ${step.doneText} (+${res.walletGain} 🪙 / +${res.bankGain} 🪙 Bank) — nächste Aufgabe wartet!`);
+            }
+          }
+          syncFromStorage();
+          render();
+          ensureRestTimer();
+        } else {
+          if (onStatus) {
+            onStatus(`⏳ Tag ${active.currentDay}/${active.daysTotal}: ${step.workingText} (noch ${workingSecondsLeft}s)`);
+          }
+          render();
         }
-        render();
       }, 1000);
     };
 
@@ -176,18 +297,20 @@ export function createPraktikumController({
       return;
     }
     boxEl.classList.remove('hidden');
+
+    const active = syncFromStorage();
     const npcDisplay = getNpcName ? getNpcName() : spec.npcShort;
     const cd = PraktikumManager.getCooldownRemainingSec(placeId);
-    const shift = getActiveShift();
-    const estCoins = Math.round(((spec.rewardWallet || 4) + (spec.rewardBank || 6)) * shift.multiplier);
+    const shift = PRAKTIKUM_SHIFTS.find((s) => s.id === (active?.shiftId || selectedShiftId)) || getActiveShift();
+    const estCoins = estimatePraktikumTotalCoins(spec, shift);
 
-    if (phase === 'negotiating') {
+    if (phase === 'negotiating' && !active) {
       const focusList = spec.focusOptions || [];
       boxEl.innerHTML = `
         <div class="praktikum-card is-negotiating">
           <div class="praktikum-head">
             <strong>💬 Praktikum absprechen mit ${npcDisplay}</strong>
-            <span>~${estCoins} 🪙 Lohn</span>
+            <span>~${estCoins} 🪙 Gesamt</span>
           </div>
           <p class="praktikum-desc">„${spec.npcAskLine}“</p>
           <div class="praktikum-neg-group">
@@ -195,14 +318,14 @@ export function createPraktikumController({
             <div class="praktikum-chip-row" data-role="focusRow"></div>
           </div>
           <div class="praktikum-neg-group">
-            <div class="praktikum-neg-label">2. Wie lange soll dein Praktikum dauern?</div>
+            <div class="praktikum-neg-label">2. Wie viele Tage soll dein Praktikum dauern?</div>
             <div class="praktikum-chip-row" data-role="shiftRow"></div>
           </div>
           <div class="praktikum-neg-group">
             <input type="text" class="event-chat-input" data-role="noteInput" maxlength="70" placeholder="Optionaler Wunsch an ${npcDisplay} (z.B. „Ich arbeite gern sorgfältig“)" value="${customNote.replace(/"/g, '&quot;')}" />
           </div>
           <div class="praktikum-neg-actions">
-            <button type="button" class="btn btn-small btn-primary" data-role="confirmBtn">🤝 So abmachen &amp; starten (~${shift.stepSeconds * 3}s)</button>
+            <button type="button" class="btn btn-small btn-primary" data-role="confirmBtn">🤝 ${shift.days}-Tage-Praktikum starten!</button>
             <button type="button" class="btn btn-small btn-secondary" data-role="cancelBtn">Später</button>
           </div>
         </div>
@@ -216,7 +339,7 @@ export function createPraktikumController({
         b.textContent = opt;
         b.addEventListener('click', () => {
           selectedFocusIdx = idx;
-          if (onNpcSpeak) onNpcSpeak(`Prima Idee mit „${opt}“! Und wie lange?`, 130);
+          if (onNpcSpeak) onNpcSpeak(`Prima Idee mit „${opt}“! Wie viele Tage passen dir?`, 130);
           render();
         });
         focusRow.appendChild(b);
@@ -226,9 +349,9 @@ export function createPraktikumController({
       PRAKTIKUM_SHIFTS.forEach((s) => {
         const b = document.createElement('button');
         b.type = 'button';
-        const totalEst = Math.round(((spec.rewardWallet || 4) + (spec.rewardBank || 6)) * s.multiplier);
+        const totalEst = estimatePraktikumTotalCoins(spec, s);
         b.className = `praktikum-choice-btn${selectedShiftId === s.id ? ' active' : ''}`;
-        b.textContent = `${s.label} (${s.durationHint} · ${totalEst} 🪙)`;
+        b.textContent = `${s.label} (~${totalEst} 🪙)`;
         b.addEventListener('click', () => {
           selectedShiftId = s.id;
           if (onNpcSpeak) onNpcSpeak(s.npcReply, 130);
@@ -252,22 +375,48 @@ export function createPraktikumController({
       return;
     }
 
-    if (phase === 'active') {
-      const done = doneSteps.size;
-      const focusLabel = (spec.focusOptions && spec.focusOptions[selectedFocusIdx]) || '';
+    if (active && active.phase === 'between_days') {
+      const waitLeft = PraktikumManager.getBetweenDaysRemainingSec(placeId);
+      const nextDay = Math.min(active.daysTotal, (active.currentDay || 1) + 1);
+      boxEl.innerHTML = `
+        <div class="praktikum-card is-between-days">
+          <div class="praktikum-head">
+            <strong>🌙 Feierabend! Tag ${active.currentDay} / ${active.daysTotal} geschafft</strong>
+            <span>+${active.totalWalletEarned + active.totalBankEarned} 🪙 bisher</span>
+          </div>
+          <p class="praktikum-desc">
+            ${waitLeft > 0
+              ? `Kurze Nachtpause bis <strong>Tag ${nextDay}/${active.daysTotal}</strong> (noch <strong>${waitLeft}s</strong> — oder schlaf kurz in deinem Bett zu Hause, dann geht es sofort weiter!).`
+              : `☀️ Ein neuer Morgen in Traumstadt! <strong>Tag ${nextDay} von ${active.daysTotal}</strong> wartet auf dich.`}
+          </p>
+          <div class="praktikum-neg-actions">
+            <button type="button" class="btn btn-small btn-primary" data-role="nextDayBtn" ${waitLeft > 0 ? 'disabled' : ''}>
+              ${waitLeft > 0 ? `⏳ Nachtpause (${waitLeft}s)…` : `☀️ Tag ${nextDay} starten!`}
+            </button>
+          </div>
+        </div>
+      `;
+      boxEl.querySelector('[data-role="nextDayBtn"]')?.addEventListener('click', startNextDayFlow);
+      return;
+    }
+
+    if (active && phase === 'active') {
+      const doneSet = new Set(active.doneStepIds || []);
+      const done = doneSet.size;
+      const focusLabel = active.focusLabel || (spec.focusOptions && spec.focusOptions[selectedFocusIdx]) || '';
       boxEl.innerHTML = `
         <div class="praktikum-card is-active">
           <div class="praktikum-head">
-            <strong>🤝 ${spec.placeLabel}</strong>
+            <strong>🤝 ${spec.placeLabel} · Tag ${active.currentDay}/${active.daysTotal}</strong>
             <span>${done} / ${spec.steps.length} · ${shift.label}</span>
           </div>
-          ${focusLabel ? `<p class="praktikum-desc">Abgesprochen mit ${npcDisplay}: <strong>${focusLabel}</strong> (${shift.stepSeconds}s pro Aufgabe)</p>` : ''}
+          ${focusLabel ? `<p class="praktikum-desc">Schwerpunkt mit ${npcDisplay}: <strong>${focusLabel}</strong> (+${shift.taskWallet} 🪙 &amp; +${shift.taskBank} 🪙 Bank je Aufgabe!)</p>` : ''}
           <div class="praktikum-steps-list"></div>
         </div>
       `;
       const list = boxEl.querySelector('.praktikum-steps-list');
       spec.steps.forEach((st) => {
-        const isDone = doneSteps.has(st.id);
+        const isDone = doneSet.has(st.id);
         const isWorking = workingStepId === st.id;
         if (isWorking) {
           const pct = Math.max(8, Math.min(100, Math.round(((workingTotalSeconds - workingSecondsLeft) / workingTotalSeconds) * 100)));
@@ -301,17 +450,17 @@ export function createPraktikumController({
     }
 
     // Idle card
-    const minCoins = (spec.rewardWallet || 4) + (spec.rewardBank || 6);
-    const maxCoins = minCoins * 2;
+    const minCoins = estimatePraktikumTotalCoins(spec, PRAKTIKUM_SHIFTS[0]);
+    const maxCoins = estimatePraktikumTotalCoins(spec, PRAKTIKUM_SHIFTS[2]);
     boxEl.innerHTML = `
       <div class="praktikum-card${inlineCard ? ' store-praktikum-inline' : ''}">
         <div class="praktikum-head">
-          <strong>💼 Praktikum bei ${npcDisplay}</strong>
+          <strong>💼 Praktikum bei ${npcDisplay} (2–5 Tage)</strong>
           <span>${minCoins}–${maxCoins} 🪙</span>
         </div>
-        ${inlineCard ? '' : `<p class="praktikum-desc">Sprich mit ${npcDisplay} Aufgaben &amp; Dauer für ein echtes Praktikum ab!</p>`}
+        ${inlineCard ? '' : `<p class="praktikum-desc">Sprich mit ${npcDisplay} Schwerpunkt &amp; Tage (2, 3 oder 5 Tage) ab — wie im Café gibt’s pro Aufgabe sofort Lohn!</p>`}
         <button type="button" data-role="askBtn" class="btn btn-small ${inlineCard ? 'btn-secondary' : 'btn-primary'}" ${cd > 0 ? 'disabled' : ''}>
-          ${cd > 0 ? `⏳ Pause (${cd}s)` : `💬 Praktikum absprechen`}
+          ${cd > 0 ? `⏳ Pause (${cd}s)` : `💬 Praktikum absprechen (mehrere Tage)`}
         </button>
       </div>
     `;
@@ -327,9 +476,9 @@ export function createPraktikumController({
   return {
     render,
     reset,
-    dispose: clearWorkTimer,
+    dispose: clearTimers,
     beginNegotiation,
-    isActive: () => phase === 'active' || phase === 'negotiating',
+    isActive: () => phase === 'active' || phase === 'negotiating' || phase === 'between_days',
     startPraktikumAsk: (phrase = '') => beginNegotiation(phrase)
   };
 }

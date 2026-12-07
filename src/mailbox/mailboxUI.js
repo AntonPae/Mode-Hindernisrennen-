@@ -140,7 +140,7 @@ export function setupMailboxUI(stateManager) {
       const praktBtn = document.createElement('button');
       praktBtn.type = 'button';
       praktBtn.className = 'btn btn-primary';
-      praktBtn.textContent = '💼 Kompromiss: Schulden-Praktikum (-15 🪙)';
+      praktBtn.textContent = '💼 Kompromiss: Schulden-Praktikum (−8 🪙/Tag)';
       praktBtn.addEventListener('click', () => {
         const res = BankManager.makeCompromise('praktikum');
         if (!res.ok) {
@@ -151,7 +151,7 @@ export function setupMailboxUI(stateManager) {
         MailboxManager.saveState(MailboxManager.getState());
         notifyGlobalUpdate();
         closeModal();
-        showToast('🤝 Kompromiss vereinbart! Mach jetzt ein Praktikum im Laden oder bei Polizei/Feuerwehr (-15 🪙 Schulden)!', 'success');
+        showToast('🤝 Kompromiss vereinbart! Mach jetzt ein mehrtägiges Praktikum im Laden oder bei Polizei/Feuerwehr (−8 🪙 pro Tag)!', 'success');
       });
       actionsRow.appendChild(praktBtn);
     }

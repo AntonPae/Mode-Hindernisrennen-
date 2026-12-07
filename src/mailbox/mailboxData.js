@@ -518,7 +518,7 @@ export const MailboxManager = {
         senderName: 'Polizeiwache Traumstadt',
         senderIcon: '🚓',
         title: `Polizei-Brief: Offene Schulden (${info.debt} 🪙)`,
-        body: `Der Laden „${storeName}“ hat uns geschrieben, weil ${info.debt} 🪙 noch offen sind. Komm bitte zur Polizeiwache! Wenn ein Kompromiss nicht mehr klappt, musst du eine Geldstrafe (+5 🪙) zahlen oder kurz ins Gefängnis.`,
+        body: `Der Laden „${storeName}“ hat uns geschrieben, weil ${info.debt} 🪙 noch offen sind. Komm bitte zur Polizeiwache! Wenn kein Kompromiss mehr möglich ist, entscheidet die Polizei, ob du eine Geldstrafe (+5 🪙) zahlen darfst oder für längere Zeit ins Gefängnis musst.`,
         isInvitation: false,
         isDebtLetter: true,
         debtStage: 2,

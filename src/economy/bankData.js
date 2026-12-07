@@ -61,6 +61,10 @@ export const BankManager = {
             compromiseActive: parsed.compromiseActive || null,
             compromiseUsedCycle: Boolean(parsed.compromiseUsedCycle),
             jailCount: Math.max(0, Math.floor(parsed.jailCount || 0)),
+            jailUntil: Math.max(0, Number(parsed.jailUntil || 0)),
+            jailTotalSeconds: Math.max(0, Math.floor(parsed.jailTotalSeconds || 0)),
+            lastJailReadAt: Math.max(0, Number(parsed.lastJailReadAt || 0)),
+            policeVerdict: parsed.policeVerdict || null,
             transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
             rebalancedV1: true,
             rebalancedV2: true
@@ -91,6 +95,10 @@ export const BankManager = {
             compromiseActive: null,
             compromiseUsedCycle: false,
             jailCount: 0,
+            jailUntil: 0,
+            jailTotalSeconds: 0,
+            lastJailReadAt: 0,
+            policeVerdict: null,
             transactions: txs,
             rebalancedV1: true,
             rebalancedV2: true
@@ -111,7 +119,11 @@ export const BankManager = {
       debtStage: 0,
       compromiseActive: null,
       compromiseUsedCycle: false,
-      jailCount: 0
+      jailCount: 0,
+      jailUntil: 0,
+      jailTotalSeconds: 0,
+      lastJailReadAt: 0,
+      policeVerdict: null
     };
     this.saveState(migrated);
     return migrated;
@@ -129,6 +141,10 @@ export const BankManager = {
         compromiseActive: debt > 0 ? (state.compromiseActive || null) : null,
         compromiseUsedCycle: debt > 0 ? Boolean(state.compromiseUsedCycle) : false,
         jailCount: Math.max(0, Math.floor(state.jailCount || 0)),
+        jailUntil: Math.max(0, Number(state.jailUntil || 0)),
+        jailTotalSeconds: Math.max(0, Math.floor(state.jailTotalSeconds || 0)),
+        lastJailReadAt: Math.max(0, Number(state.lastJailReadAt || 0)),
+        policeVerdict: debt > 0 ? (state.policeVerdict || null) : null,
         transactions: Array.isArray(state.transactions) ? state.transactions.slice(0, 24) : [],
         rebalancedV1: true,
         rebalancedV2: true
@@ -156,7 +172,8 @@ export const BankManager = {
       debtStage: st.debtStage || 0,
       compromiseActive: st.compromiseActive || null,
       compromiseUsedCycle: Boolean(st.compromiseUsedCycle),
-      jailCount: st.jailCount || 0
+      jailCount: st.jailCount || 0,
+      policeVerdict: st.debt > 0 ? (st.policeVerdict || null) : null
     };
   },
 
@@ -329,9 +346,12 @@ export const BankManager = {
     if (state.debt <= 0) return { ok: false, reason: 'no_debt', reduced: 0, remainingDebt: 0 };
     const cut = Math.min(state.debt, Math.max(1, Math.floor(amount || 0)));
     state.debt -= cut;
-    if (state.compromiseActive?.type === 'praktikum') {
+    state.debtStartedAt = Date.now();
+    if (state.debt <= 0) {
       state.compromiseActive = null;
-      state.debtStartedAt = Date.now();
+      state.policeVerdict = null;
+    } else if (state.compromiseActive?.type === 'praktikum') {
+      state.compromiseActive.expiresAt = Date.now() + 180000;
     }
     state.transactions.unshift({
       id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -422,6 +442,115 @@ export const BankManager = {
     return { ok: false, reason: 'invalid_mode' };
   },
 
+  calculateJailSeconds(debt = 0, jailCount = 0) {
+    const safeDebt = Math.max(0, Math.floor(debt || 0));
+    const safeJails = Math.max(0, Math.floor(jailCount || 0));
+    return Math.min(180, Math.max(90, 90 + Math.floor(safeDebt / 4) * 5 + safeJails * 20));
+  },
+
+  decidePoliceDebtOutcome(fineAmount = 5) {
+    const state = this.getState();
+    const debt = state.debt || 0;
+    if (debt <= 0) return null;
+
+    const existing = state.policeVerdict;
+    if (existing && existing.debtAtDecision === debt && (existing.decision === 'pay' || existing.decision === 'jail')) {
+      return existing;
+    }
+
+    const fine = Math.max(0, Math.floor(fineAmount || 0));
+    const totalDue = debt + fine;
+    const totalFunds = state.bankBalance + ShopManager.getCoins();
+    const jailSeconds = this.calculateJailSeconds(debt, state.jailCount || 0);
+
+    let decision = 'pay';
+    let reason = '';
+    if (totalFunds < totalDue) {
+      decision = 'jail';
+      reason = `Auf Konto & Hand sind nur ${totalFunds} 🪙 statt ${totalDue} 🪙 — Kommissarin Paula ordnet eine lange Haftstrafe an!`;
+    } else {
+      const jailChance = (state.jailCount > 0 || debt >= 60 || state.debtStage >= 2) ? 0.65 : 0.45;
+      if (Math.random() < jailChance) {
+        decision = 'jail';
+        reason = state.jailCount > 0
+          ? 'Wiederholte Schulden! Kommissarin Paula entscheidet: Diesmal gibt es keine Geldstrafe, sondern eine lange Zeit in der Zelle!'
+          : 'Kommissarin Paula prüft die Akte und entscheidet: Heute reicht Bezahlen nicht — ab ins Gefängnis!';
+      } else {
+        decision = 'pay';
+        reason = `Kommissarin Paula entscheidet: Du kommst diesmal mit ${totalDue} 🪙 (Schulden + ${fine} 🪙 Strafe) davon — bitte sofort zahlen!`;
+      }
+    }
+
+    const verdict = {
+      decision,
+      reason,
+      fineCoins: fine,
+      totalDue,
+      jailSeconds,
+      debtAtDecision: debt,
+      decidedAt: Date.now()
+    };
+    state.policeVerdict = verdict;
+    this.saveState(state);
+    return verdict;
+  },
+
+  startJailSentence(seconds = 90) {
+    const state = this.getState();
+    const dur = Math.max(90, Math.floor(seconds || 90));
+    state.jailTotalSeconds = dur;
+    state.jailUntil = Date.now() + dur * 1000;
+    state.lastJailReadAt = 0;
+    this.saveState(state);
+    notifyBankAndCoins();
+    return { until: state.jailUntil, totalSeconds: dur };
+  },
+
+  getJailStatus() {
+    const state = this.getState();
+    const until = Number(state.jailUntil || 0);
+    if (!until) {
+      return { inJail: false, remainingSec: 0, totalSec: 0, expiredUnclaimed: false };
+    }
+    const diff = until - Date.now();
+    if (diff > 0) {
+      return {
+        inJail: true,
+        remainingSec: Math.ceil(diff / 1000),
+        totalSec: Math.max(90, state.jailTotalSeconds || 90),
+        expiredUnclaimed: false
+      };
+    }
+    return {
+      inJail: false,
+      remainingSec: 0,
+      totalSec: Math.max(90, state.jailTotalSeconds || 90),
+      expiredUnclaimed: true
+    };
+  },
+
+  getJailRemainingSec() {
+    return this.getJailStatus().remainingSec;
+  },
+
+  useJailBookCooldown() {
+    const state = this.getState();
+    const status = this.getJailStatus();
+    if (!status.inJail) return { ok: false, reason: 'not_in_jail' };
+    const now = Date.now();
+    const cooldownMs = 15000;
+    const elapsed = now - Number(state.lastJailReadAt || 0);
+    if (elapsed < cooldownMs) {
+      return { ok: false, reason: 'cooldown', waitSec: Math.ceil((cooldownMs - elapsed) / 1000) };
+    }
+    state.lastJailReadAt = now;
+    if (status.remainingSec > 6) {
+      state.jailUntil = Math.max(now + 3000, Number(state.jailUntil) - 3000);
+    }
+    this.saveState(state);
+    return { ok: true, reduced: 3, remainingSec: this.getJailRemainingSec() };
+  },
+
   payPoliceFine(fineAmount = 5) {
     const state = this.getState();
     const debt = state.debt || 0;
@@ -444,6 +573,10 @@ export const BankManager = {
       ShopManager.setCoins(wallet - fromWallet);
     }
     state.debt = 0;
+    state.policeVerdict = null;
+    state.jailUntil = 0;
+    state.jailTotalSeconds = 0;
+    state.lastJailReadAt = 0;
     state.transactions.unshift({
       id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       kind: 'repay',
@@ -460,6 +593,10 @@ export const BankManager = {
     const state = this.getState();
     const clearedDebt = state.debt || 0;
     state.debt = 0;
+    state.policeVerdict = null;
+    state.jailUntil = 0;
+    state.jailTotalSeconds = 0;
+    state.lastJailReadAt = 0;
     state.jailCount = (state.jailCount || 0) + 1;
     state.transactions.unshift({
       id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,

@@ -3,31 +3,53 @@ import { BankManager } from '../economy/bankData.js';
 
 const PRAKTIKUM_KEY = 'runner_praktikum_state';
 const COOLDOWN_MS = 45000;
+const OVERNIGHT_BREAK_MS = 9000;
 
 export const PRAKTIKUM_SHIFTS = [
   {
     id: 'short',
-    label: '☀️ Kurz-Schicht',
-    durationHint: 'ca. 15 Sek.',
-    stepSeconds: 5,
+    days: 2,
+    label: '📅 2 Tage',
+    durationHint: '2 Tage · je 3 Aufgaben',
+    stepSeconds: 7,
+    taskWallet: 2,
+    taskBank: 3,
+    dayBonusBank: 4,
+    finalBonusWallet: 4,
+    finalBonusBank: 6,
+    debtCutPerDay: 8,
     multiplier: 1.0,
-    npcReply: 'Alles klar, eine kurze Schnupper-Schicht passt super!'
+    npcReply: 'Alles klar! Dann machst du bei uns ein 2-Tage-Praktikum — genau wie im Café!'
   },
   {
     id: 'standard',
-    label: '📆 Halbtags-Schicht',
-    durationHint: 'ca. 24 Sek.',
+    days: 3,
+    label: '📆 3 Tage',
+    durationHint: '3 Tage · je 3 Aufgaben',
     stepSeconds: 8,
+    taskWallet: 2,
+    taskBank: 4,
+    dayBonusBank: 5,
+    finalBonusWallet: 6,
+    finalBonusBank: 9,
+    debtCutPerDay: 8,
     multiplier: 1.5,
-    npcReply: 'Abgemacht! Für einen halben Tag brauchen wir genau deine Hilfe!'
+    npcReply: 'Abgemacht! Drei ganze Praktikumstage — da packst du jeden Tag richtig mit an!'
   },
   {
     id: 'pro',
-    label: '🌟 Profi-Schicht',
-    durationHint: 'ca. 33 Sek.',
-    stepSeconds: 11,
+    days: 5,
+    label: '🌟 5 Tage',
+    durationHint: '5 Tage · je 3 Aufgaben',
+    stepSeconds: 9,
+    taskWallet: 3,
+    taskBank: 4,
+    dayBonusBank: 6,
+    finalBonusWallet: 10,
+    finalBonusBank: 14,
+    debtCutPerDay: 8,
     multiplier: 2.0,
-    npcReply: 'Stark! Eine ganze Profi-Schicht — das lohnt sich richtig!'
+    npcReply: 'Stark! Eine volle 5-Tage-Praktikumswoche — das gibt am Ende einen dicken Abschlussbonus!'
   }
 ];
 
@@ -231,6 +253,7 @@ function readState() {
       const parsed = JSON.parse(raw);
       return {
         cooldowns: parsed.cooldowns || {},
+        activeByPlace: parsed.activeByPlace && typeof parsed.activeByPlace === 'object' ? parsed.activeByPlace : {},
         totalCompleted: Number(parsed.totalCompleted || 0),
         history: Array.isArray(parsed.history) ? parsed.history : []
       };
@@ -238,7 +261,7 @@ function readState() {
   } catch {
     // ignore
   }
-  return { cooldowns: {}, totalCompleted: 0, history: [] };
+  return { cooldowns: {}, activeByPlace: {}, totalCompleted: 0, history: [] };
 }
 
 function writeState(st) {
@@ -247,6 +270,15 @@ function writeState(st) {
   } catch {
     // ignore
   }
+}
+
+export function estimatePraktikumTotalCoins(spec, shift) {
+  if (!spec || !shift) return 0;
+  const stepsCount = spec.steps?.length || 3;
+  const days = shift.days || 3;
+  const perTask = (shift.taskWallet || 2) + (shift.taskBank || 3);
+  const perDay = stepsCount * perTask + (shift.dayBonusBank || 4);
+  return days * perDay + (shift.finalBonusWallet || 4) + (shift.finalBonusBank || 6);
 }
 
 export const PraktikumManager = {
@@ -265,36 +297,173 @@ export const PraktikumManager = {
     return diff > 0 ? Math.ceil(diff / 1000) : 0;
   },
 
-  completePraktikum(placeId, options = {}) {
-    const spec = this.getSpec(placeId);
-    if (!spec) return { ok: false };
-    const shift = PRAKTIKUM_SHIFTS.find((s) => s.id === options.shiftId) || PRAKTIKUM_SHIFTS[0];
-    const focusLabel = options.focusLabel || (spec.focusOptions?.[0] || '');
-
+  getActive(placeId) {
     const st = readState();
-    st.cooldowns[placeId] = Date.now() + COOLDOWN_MS;
-    st.totalCompleted = (st.totalCompleted || 0) + 1;
-    st.history = [
-      { placeId, label: spec.placeLabel, shiftId: shift.id, focusLabel, at: Date.now() },
-      ...(st.history || [])
-    ].slice(0, 12);
+    const entry = st.activeByPlace?.[placeId];
+    return entry && typeof entry === 'object' ? entry : null;
+  },
+
+  getBetweenDaysRemainingSec(placeId) {
+    const active = this.getActive(placeId);
+    if (!active || active.phase !== 'between_days') return 0;
+    const diff = Number(active.nextDayAt || 0) - Date.now();
+    return diff > 0 ? Math.ceil(diff / 1000) : 0;
+  },
+
+  startPraktikum(placeId, options = {}) {
+    const spec = this.getSpec(placeId);
+    if (!spec) return null;
+    const shift = PRAKTIKUM_SHIFTS.find((s) => s.id === options.shiftId) || PRAKTIKUM_SHIFTS[1];
+    const focusIdx = Math.max(0, Math.floor(options.focusIdx || 0));
+    const focusLabel = options.focusLabel || (spec.focusOptions?.[focusIdx] || '');
+    const customNote = String(options.customNote || '').trim().slice(0, 70);
+
+    const active = {
+      placeId,
+      shiftId: shift.id,
+      daysTotal: shift.days,
+      currentDay: 1,
+      focusIdx,
+      focusLabel,
+      customNote,
+      phase: 'working',
+      doneStepIds: [],
+      nextDayAt: 0,
+      totalWalletEarned: 0,
+      totalBankEarned: 0,
+      totalDebtReduced: 0,
+      startedAt: Date.now()
+    };
+    const st = readState();
+    st.activeByPlace[placeId] = active;
     writeState(st);
+    return active;
+  },
 
-    const mult = shift.multiplier || 1;
-    const walletGain = Math.round((spec.rewardWallet || 4) * mult);
-    const bankGain = Math.round((spec.rewardBank || 6) * mult);
-    ShopManager.addCoins(walletGain);
-    BankManager.depositEarned(bankGain, `${spec.placeLabel}${focusLabel ? ` (${focusLabel})` : ''}`);
+  cancelPraktikum(placeId) {
+    const st = readState();
+    if (st.activeByPlace && st.activeByPlace[placeId]) {
+      delete st.activeByPlace[placeId];
+      writeState(st);
+    }
+  },
 
+  startNextDay(placeId) {
+    const st = readState();
+    const active = st.activeByPlace?.[placeId];
+    if (!active || active.phase !== 'between_days') return { ok: false };
+    const waitLeft = Number(active.nextDayAt || 0) - Date.now();
+    if (waitLeft > 0) {
+      return { ok: false, waitSec: Math.ceil(waitLeft / 1000) };
+    }
+    active.currentDay = Math.min(active.daysTotal, (active.currentDay || 1) + 1);
+    active.phase = 'working';
+    active.doneStepIds = [];
+    active.nextDayAt = 0;
+    st.activeByPlace[placeId] = active;
+    writeState(st);
+    return { ok: true, active };
+  },
+
+  advanceOvernightAll() {
+    const st = readState();
+    let changed = false;
+    Object.values(st.activeByPlace || {}).forEach((active) => {
+      if (active && active.phase === 'between_days' && Number(active.nextDayAt || 0) > Date.now()) {
+        active.nextDayAt = Date.now();
+        changed = true;
+      }
+    });
+    if (changed) {
+      writeState(st);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('runner:praktikum-updated'));
+      }
+    }
+    return changed;
+  },
+
+  completeTaskStep(placeId, stepId) {
+    const spec = this.getSpec(placeId);
+    const st = readState();
+    const active = st.activeByPlace?.[placeId];
+    if (!spec || !active || active.phase !== 'working') return { ok: false };
+
+    const shift = PRAKTIKUM_SHIFTS.find((s) => s.id === active.shiftId) || PRAKTIKUM_SHIFTS[1];
+    const doneSet = new Set(Array.isArray(active.doneStepIds) ? active.doneStepIds : []);
+    if (doneSet.has(stepId)) return { ok: false, reason: 'already_done' };
+
+    doneSet.add(stepId);
+    active.doneStepIds = Array.from(doneSet);
+
+    let walletGain = shift.taskWallet || 2;
+    let bankGain = shift.taskBank || 3;
     let debtReduced = 0;
+
+    const allTasksTodayDone = doneSet.size >= spec.steps.length;
+    const isFinalDay = allTasksTodayDone && active.currentDay >= active.daysTotal;
+
+    if (allTasksTodayDone) {
+      bankGain += shift.dayBonusBank || 4;
+      if (isFinalDay) {
+        walletGain += shift.finalBonusWallet || 4;
+        bankGain += shift.finalBonusBank || 6;
+      }
+    }
+
+    ShopManager.addCoins(walletGain);
+    BankManager.depositEarned(
+      bankGain,
+      `${spec.placeLabel} (Tag ${active.currentDay}/${active.daysTotal})`
+    );
+
     const debtInfo = BankManager.getDebtInfo();
-    if (debtInfo.debt > 0 && debtInfo.compromiseActive?.type === 'praktikum') {
-      const debtCut = shift.id === 'pro' ? 25 : shift.id === 'standard' ? 20 : 15;
-      const redRes = BankManager.applyDebtReduction(debtCut, `🤝 Schulden-Praktikum (${spec.placeLabel})`);
+    if (allTasksTodayDone && debtInfo.debt > 0 && debtInfo.compromiseActive?.type === 'praktikum') {
+      const cut = shift.debtCutPerDay || 8;
+      const redRes = BankManager.applyDebtReduction(
+        cut,
+        `🤝 Schulden-Praktikum Tag ${active.currentDay} (${spec.placeLabel})`
+      );
       if (redRes.ok) debtReduced = redRes.reduced;
     }
 
-    const prog = ShopManager.recordProgress(0, 2);
+    active.totalWalletEarned = (active.totalWalletEarned || 0) + walletGain;
+    active.totalBankEarned = (active.totalBankEarned || 0) + bankGain;
+    active.totalDebtReduced = (active.totalDebtReduced || 0) + debtReduced;
+
+    const finishedDay = active.currentDay;
+    const daysTotal = active.daysTotal;
+    const focusLabel = active.focusLabel || (spec.focusOptions?.[0] || '');
+
+    let xpGain = 1;
+    if (allTasksTodayDone) xpGain += 1;
+    if (isFinalDay) xpGain += 2;
+    const prog = ShopManager.recordProgress(0, xpGain);
+
+    if (isFinalDay) {
+      delete st.activeByPlace[placeId];
+      st.cooldowns[placeId] = Date.now() + COOLDOWN_MS;
+      st.totalCompleted = (st.totalCompleted || 0) + 1;
+      st.history = [
+        {
+          placeId,
+          label: spec.placeLabel,
+          shiftId: shift.id,
+          daysTotal,
+          focusLabel,
+          at: Date.now()
+        },
+        ...(st.history || [])
+      ].slice(0, 12);
+    } else if (allTasksTodayDone) {
+      active.phase = 'between_days';
+      active.nextDayAt = Date.now() + OVERNIGHT_BREAK_MS;
+      st.activeByPlace[placeId] = active;
+    } else {
+      st.activeByPlace[placeId] = active;
+    }
+    writeState(st);
+
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('runner:coins-updated'));
       window.dispatchEvent(new CustomEvent('runner:bank-updated'));
@@ -304,10 +473,17 @@ export const PraktikumManager = {
       ok: true,
       walletGain,
       bankGain,
-      shiftLabel: shift.label,
-      focusLabel,
       debtReduced,
       remainingDebt: BankManager.getDebt(),
+      currentDay: finishedDay,
+      daysTotal,
+      isDayCompleted: allTasksTodayDone,
+      isFinalDay,
+      shiftLabel: shift.label,
+      focusLabel,
+      totalWalletEarned: active.totalWalletEarned,
+      totalBankEarned: active.totalBankEarned,
+      totalDebtReduced: active.totalDebtReduced,
       levelUpBonus: prog.levelUpBonus || 0
     };
   }

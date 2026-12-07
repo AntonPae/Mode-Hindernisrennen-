@@ -1692,10 +1692,12 @@ export function setupHomeScreen(stateManager) {
       sleepStepCounter++;
       if (sleepStepCounter >= 95) {
         sleepStepCounter = 0;
-        const { recovered } = HomeManager.sleepStep(Boolean(player.sleepingAt.isDreamBed));
+        const { recovered, praktikumReady } = HomeManager.sleepStep(Boolean(player.sleepingAt.isDreamBed));
         updateUI();
         if (recovered) {
           showToast('✨ Durch erholsamen Schlaf seid ihr wieder gesund geworden!', 'success');
+        } else if (praktikumReady) {
+          showToast('☀️ Ausgeschlafen! Dein nächster Praktikumstag ist jetzt bereit!', 'success');
         }
       }
       player.pose = 'sleep';

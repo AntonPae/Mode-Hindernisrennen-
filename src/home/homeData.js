@@ -1,6 +1,7 @@
 import { ShopManager } from '../editor/shopData.js';
 import { BankManager } from '../economy/bankData.js';
 import { EarnMoneyManager } from '../economy/earnMoneyData.js';
+import { PraktikumManager } from '../town/praktikumData.js';
 
 export const HOME_CATALOG = {
   expansions: [
@@ -892,7 +893,8 @@ export const HomeManager = {
       recovered = true;
     }
     this.saveState(state);
-    return { state, recovered };
+    const praktikumReady = PraktikumManager.advanceOvernightAll();
+    return { state, recovered, praktikumReady };
   },
 
   healPlayerAtClinic({ useMedicine = true, feeCoins = 5 } = {}) {

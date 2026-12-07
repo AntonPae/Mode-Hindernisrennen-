@@ -112,6 +112,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   syncMoneyAndBankBadges();
 
-  // Initial state setup
-  stateManager.setState(State.EDITOR);
+  // Initial state setup (stay in police cell if a prison sentence is still active!)
+  const jailStatus = BankManager.getJailStatus();
+  if (jailStatus.inJail || jailStatus.expiredUnclaimed) {
+    stateManager.setState(State.STATION, { stationType: 'police' });
+  } else {
+    stateManager.setState(State.EDITOR);
+  }
 });

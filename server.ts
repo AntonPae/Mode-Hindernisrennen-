@@ -273,9 +273,13 @@ async function startServer() {
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
-    app.get('*', (req: Request, res: Response) => {
+    app.use((req: Request, res: Response, next) => {
       if (req.path.startsWith('/api/')) {
         res.status(404).json({ error: 'Not found' });
+        return;
+      }
+      if (req.method !== 'GET') {
+        next();
         return;
       }
       if (fs.existsSync(path.join(distDir, 'index.html'))) {

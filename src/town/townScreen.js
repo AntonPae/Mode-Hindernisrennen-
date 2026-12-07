@@ -32,6 +32,7 @@ const GARDEN_PATH_MIN_Y = 286;
 const GARDEN_PATH_MAX_Y = 376;
 const CROSSWALK_XS = [1350, 1665, 1980, 2295, 2452, 2610, 2925, 3240, 3555, 3870, 4185, 4500, 4815, 5130, 5445, 5760, 6075];
 const CROSSWALK_HALF_W = 26;
+const TRAFFIC_LIGHT_XS = [1980, 2925, 3555, 4500, 5130];
 const RESIDENTIAL_NEIGHBORS = [
   {
     id: 'weber',
@@ -485,8 +486,41 @@ export function setupTownScreen(stateManager) {
   const streetCars = [
     { x: 1320, speed: 1.5, color: '#f43f5e', roof: '#ffe4e6', dir: 1 },
     { x: 2050, speed: 1.25, color: '#0284c7', roof: '#e0f2fe', dir: -1 },
-    { x: 2640, speed: 1.65, color: '#fbbf24', roof: '#fef3c7', dir: 1 }
+    { x: 2640, speed: 1.65, color: '#fbbf24', roof: '#fef3c7', dir: 1 },
+    { x: 3720, speed: 1.4, color: '#10b981', roof: '#d1fae5', dir: 1 },
+    { x: 4940, speed: 1.35, color: '#a855f7', roof: '#f3e8ff', dir: -1 }
   ];
+
+  const trafficLights = TRAFFIC_LIGHT_XS.map((x, idx) => ({
+    x,
+    phase: idx % 2 === 0 ? 'car_green' : 'ped_green',
+    timer: idx % 2 === 0 ? 180 + idx * 55 : 140 + idx * 35,
+    pedPressed: false
+  }));
+  let redWarningCooldown = 0;
+
+  function getTrafficLightNear(x, tolerance = 34) {
+    return trafficLights.find((tl) => Math.abs(x - tl.x) <= tolerance) || null;
+  }
+
+  function pressTrafficLightButton(tl, silent = false) {
+    if (!tl) return;
+    if (tl.phase === 'ped_green') {
+      if (!silent && statusEl) statusEl.textContent = '🟢 Die Fußgänger-Ampel ist schon grün — du kannst rübergehen!';
+      return;
+    }
+    if (!tl.pedPressed) {
+      tl.pedPressed = true;
+      if (tl.phase === 'car_green' && tl.timer < 420) {
+        tl.timer = 420;
+      }
+      if (!silent) {
+        player.speechText = '🚦 Ampel gedrückt!';
+        player.speechTimer = 95;
+        if (statusEl) statusEl.textContent = '🟡 Ampel-Knopf gedrückt! Gleich wird es für dich grün.';
+      }
+    }
+  }
 
   const keys = { left: false, right: false, up: false, down: false };
   const holdPad = { left: false, right: false, up: false, down: false };
@@ -897,6 +931,16 @@ export function setupTownScreen(stateManager) {
         return;
       }
 
+      // Click an Ampel post / pedestrian button!
+      for (const tl of trafficLights) {
+        const hitTopPole = Math.abs(worldX - (tl.x - 36)) <= 24 && worldY >= 204 && worldY <= 286;
+        const hitBottomPole = Math.abs(worldX - (tl.x + 36)) <= 24 && worldY >= 384 && worldY <= 440;
+        if (hitTopPole || hitBottomPole) {
+          pressTrafficLightButton(tl, false);
+          return;
+        }
+      }
+
       for (const p of TOWN_PLACES) {
         const isLowerPlace = p.y >= LOWER_WALK_MIN_Y;
         const yHit = isLowerPlace ? (worldY >= 360 && worldY <= 460) : (worldY >= 55 && worldY <= 278);
@@ -1034,18 +1078,80 @@ export function setupTownScreen(stateManager) {
 
     const trMeta = getTransportMeta(HomeManager.getActiveTransport());
     const speed = trMeta ? trMeta.speedTown : 5.6;
+    if (redWarningCooldown > 0) redWarningCooldown--;
+
+    // Advance intermittent street traffic lights (Ampeln)
+    trafficLights.forEach((tl) => {
+      tl.timer += 1;
+      if (tl.phase === 'car_green' && tl.timer >= 510) {
+        tl.phase = 'car_yellow';
+        tl.timer = 0;
+      } else if (tl.phase === 'car_yellow' && tl.timer >= 90) {
+        tl.phase = 'ped_green';
+        tl.timer = 0;
+        tl.pedPressed = false;
+      } else if (tl.phase === 'ped_green' && tl.timer >= 260) {
+        tl.phase = 'car_red_yellow';
+        tl.timer = 0;
+      } else if (tl.phase === 'car_red_yellow' && tl.timer >= 70) {
+        tl.phase = 'car_green';
+        tl.timer = 0;
+      }
+    });
+
     if (moveX !== 0 || moveY !== 0) {
       const len = Math.hypot(moveX, moveY) || 1;
+      const prevX = player.x;
+      const prevY = player.y;
       moveWithGardenFence((moveX / len) * speed, (moveY / len) * speed);
       if (moveX !== 0) player.facing = Math.sign(moveX);
       player.pose = 'walk';
       player.poseTimer = 0;
+
+      if (redWarningCooldown <= 0 && player.x >= STREET_START_X) {
+        if (canDriveStreetRoad() && player.y > SIDEWALK_MAX_Y && player.y < LOWER_WALK_MIN_Y) {
+          const hitRed = trafficLights.find(
+            (tl) => tl.phase === 'ped_green' && ((prevX < tl.x - 10 && player.x >= tl.x - 10) || (prevX > tl.x + 10 && player.x <= tl.x + 10))
+          );
+          if (hitRed) {
+            redWarningCooldown = 140;
+            player.speechText = '🚦 Ups, rote Ampel!';
+            player.speechTimer = 100;
+            if (statusEl) statusEl.textContent = '🚦 Vorsicht: Da war gerade eine rote Auto-Ampel!';
+          }
+        } else if (!canDriveStreetRoad()) {
+          const enteredStreet = (prevY <= SIDEWALK_MAX_Y && player.y > SIDEWALK_MAX_Y) || (prevY >= LOWER_WALK_MIN_Y && player.y < LOWER_WALK_MIN_Y);
+          const tl = enteredStreet ? getTrafficLightNear(player.x, 30) : null;
+          if (tl && tl.phase !== 'ped_green') {
+            redWarningCooldown = 140;
+            pressTrafficLightButton(tl, true);
+            player.speechText = '🚦 Kurz auf Grün achten!';
+            player.speechTimer = 100;
+            if (statusEl) statusEl.textContent = '🚦 Diese Ampel ist für Fußgänger gerade rot — drück oder warte kurz auf Grün!';
+          }
+        }
+      }
     } else if (player.waypoints.length > 0) {
       const wp = player.waypoints[0];
       const dx = wp.x - player.x;
       const dy = wp.y - player.y;
       const dist = Math.hypot(dx, dy);
-      if (dist <= speed + 1) {
+
+      // Politely pause at curb if auto-walking across a signaled crosswalk while pedestrian signal is red!
+      const crossingIntoRoad = !canDriveStreetRoad()
+        && player.x >= STREET_START_X
+        && ((player.y <= SIDEWALK_MAX_Y + 4 && wp.y > SIDEWALK_MAX_Y + 8) || (player.y >= LOWER_WALK_MIN_Y - 4 && wp.y < LOWER_WALK_MIN_Y - 8));
+      const waitTl = crossingIntoRoad ? getTrafficLightNear(player.x, 30) : null;
+
+      if (waitTl && waitTl.phase !== 'ped_green') {
+        pressTrafficLightButton(waitTl, true);
+        player.pose = 'idle';
+        if (player.speechTimer <= 0) {
+          player.speechText = '🚦 Kurz auf Grün warten!';
+          player.speechTimer = 85;
+        }
+        if (statusEl) statusEl.textContent = '🚦 Ampel ist rot — du wartest brav kurz am Zebrastreifen auf Grün!';
+      } else if (dist <= speed + 1) {
         player.x = wp.x;
         player.y = wp.y;
         player.waypoints.shift();
@@ -1079,11 +1185,45 @@ export function setupTownScreen(stateManager) {
       if (sp.timer <= 0) npcSpeeches.delete(id);
     });
 
-    // Move cute background cars along the shopping street road!
+    // Move background cars along the shopping street road, stopping at yellow/red traffic lights!
     streetCars.forEach((car) => {
-      car.x += car.speed * car.dir;
-      if (car.dir > 0 && car.x > WORLD_WIDTH - 40) car.x = STREET_START_X + 20;
-      if (car.dir < 0 && car.x < STREET_START_X + 20) car.x = WORLD_WIDTH - 40;
+      let stopped = false;
+
+      // Stop behind a red/yellow Ampel stop line
+      for (const tl of trafficLights) {
+        if (tl.phase === 'car_green') continue;
+        if (car.dir > 0) {
+          const stopX = tl.x - 54;
+          if (car.x <= stopX + 4 && car.x >= stopX - 28) {
+            stopped = true;
+            break;
+          }
+        } else {
+          const stopX = tl.x + 54;
+          if (car.x >= stopX - 4 && car.x <= stopX + 28) {
+            stopped = true;
+            break;
+          }
+        }
+      }
+
+      // Avoid bumping into another car stopped ahead in the same lane
+      if (!stopped) {
+        for (const other of streetCars) {
+          if (other === car || other.dir !== car.dir) continue;
+          const gap = car.dir > 0 ? other.x - car.x : car.x - other.x;
+          if (gap > 0 && gap < 62) {
+            stopped = true;
+            break;
+          }
+        }
+      }
+
+      if (!stopped) {
+        car.x += car.speed * car.dir;
+        if (car.dir > 0 && car.x > WORLD_WIDTH - 40) car.x = STREET_START_X + 20;
+        if (car.dir < 0 && car.x < STREET_START_X + 20) car.x = WORLD_WIDTH - 40;
+      }
     });
 
     const nearLeftGate = Math.abs(player.x - LEFT_GATE_X) < 58 && player.y >= 265;
@@ -1340,6 +1480,96 @@ export function setupTownScreen(stateManager) {
     ctx.textBaseline = 'middle';
     ctx.fillText('🛍️ Einkaufsstraße ➔', STREET_START_X + 85, 161);
     ctx.restore();
+  }
+
+  function drawTrafficLights() {
+    trafficLights.forEach((tl) => {
+      const carRedOn = tl.phase === 'ped_green' || tl.phase === 'car_red_yellow';
+      const carYellowOn = tl.phase === 'car_yellow' || tl.phase === 'car_red_yellow';
+      const carGreenOn = tl.phase === 'car_green';
+      const pedGreenOn = tl.phase === 'ped_green';
+
+      ctx.save();
+      // White road stop lines for both directions
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.fillRect(tl.x - 36, 344, 4, 44); // eastbound lower lane stop line
+      ctx.fillRect(tl.x + 32, 294, 4, 42); // westbound upper lane stop line
+
+      // Main upper sidewalk traffic light pole (left of crosswalk)
+      const px = tl.x - 36;
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(px - 2.5, 224, 5, 60);
+
+      // Vehicle 3-light housing
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(px - 8, 200, 16, 36, [5]);
+      ctx.fill();
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Red, Yellow, Green bulbs
+      ctx.fillStyle = carRedOn ? '#ef4444' : '#450a0a';
+      ctx.beginPath();
+      ctx.arc(px, 207, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = carYellowOn ? '#fbbf24' : '#451a03';
+      ctx.beginPath();
+      ctx.arc(px, 218, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = carGreenOn ? '#22c55e' : '#052e16';
+      ctx.beginPath();
+      ctx.arc(px, 229, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pedestrian 2-light housing & request button box on the pole
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(px + 6, 238, 12, 20, [4]);
+      ctx.fill();
+      ctx.fillStyle = pedGreenOn ? '#22c55e' : '#ef4444';
+      ctx.beginPath();
+      ctx.arc(px + 12, 248, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Yellow pedestrian button box
+      ctx.fillStyle = tl.pedPressed ? '#fde047' : '#f59e0b';
+      ctx.beginPath();
+      ctx.roundRect(px - 5, 256, 10, 11, [3]);
+      ctx.fill();
+      if (tl.pedPressed) {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(px - 26, 182, 52, 14, [7]);
+        ctx.fill();
+        ctx.font = '800 8.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = '#b45309';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('⏳ Gedrückt', px, 189);
+      }
+
+      // Lower promenade pedestrian post (right of crosswalk)
+      const bx = tl.x + 36;
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(bx - 2, 392, 4, 34);
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(bx - 6, 380, 12, 20, [4]);
+      ctx.fill();
+      ctx.fillStyle = pedGreenOn ? '#22c55e' : '#ef4444';
+      ctx.beginPath();
+      ctx.arc(bx, 390, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = tl.pedPressed ? '#fde047' : '#f59e0b';
+      ctx.beginPath();
+      ctx.roundRect(bx - 4, 405, 8, 9, [2]);
+      ctx.fill();
+      ctx.restore();
+    });
   }
 
   function drawStreetCars() {
@@ -2030,8 +2260,9 @@ export function setupTownScreen(stateManager) {
       ctx.restore();
     }
 
-    // Animated city cars on the road (drawn behind player when player is in foreground, or nicely along lane)
+    // Animated city cars on the road + intermittent traffic lights!
     drawStreetCars();
+    drawTrafficLights();
 
     // New People to Meet along the Shopping Street & Promenade!
     const currentRoommateId = SocialManager.getRoommate()?.id;
