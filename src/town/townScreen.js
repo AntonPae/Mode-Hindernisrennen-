@@ -16,6 +16,7 @@ import { drawMountVector, drawPlayerWithTransport, drawVehicleVector, getTranspo
 import { BankManager } from '../economy/bankData.js';
 import { FestivalManager } from './festivalData.js';
 import { FleamarketManager } from './fleamarketData.js';
+import { PraktikumManager } from './praktikumData.js';
 
 const WORLD_WIDTH = 6275;
 const GARDEN_LEFT_X = 280;
@@ -303,6 +304,7 @@ export function setupTownScreen(stateManager) {
   const districtBarEl = document.getElementById('townDistrictBar');
   const transportBarEl = document.getElementById('townTransportBar');
   const festivalBannerEl = document.getElementById('townFestivalBanner');
+  const praktikumBannerEl = document.getElementById('townPraktikumBanner');
   const enterPlaceBtn = document.getElementById('townEnterBtn');
 
   const walkLeftBtn = document.getElementById('townWalkLeftBtn');
@@ -318,6 +320,7 @@ export function setupTownScreen(stateManager) {
   let cameraX = 0;
   let leftGateOpen = 0;
   let rightGateOpen = 0;
+  let lastCompletedOutdoorPlaceId = null;
 
   const player = {
     x: 1310,
@@ -662,6 +665,103 @@ export function setupTownScreen(stateManager) {
     }
   }
 
+  function executeOutdoorStop(stop, mission) {
+    if (!stop || !mission || stop.done) return;
+    const dist = Math.hypot(player.x - stop.x, player.y - stop.y);
+    if (dist > 78) {
+      navigateInTown(stop.x, stop.y, null, () => {
+        executeOutdoorStop(stop, PraktikumManager.getActiveOutdoorMission() || mission);
+      });
+      if (statusEl) statusEl.textContent = `🚶 Unterwegs für dein Praktikum: ${stop.label}…`;
+      return;
+    }
+
+    player.pose = 'pet';
+    player.poseTimer = 28;
+    const res = PraktikumManager.completeOutdoorStop(stop.id);
+    if (!res.ok) {
+      renderPraktikumBanner();
+      return;
+    }
+
+    if (res.missionDone) {
+      lastCompletedOutdoorPlaceId = mission.placeId;
+      updateCoinsUI();
+      const sr = res.stepResult || {};
+      player.speechText = '🎉 Straßen-Aufgabe geschafft!';
+      player.speechTimer = 155;
+      if (statusEl) {
+        statusEl.textContent = `✅ ${mission.doneText || stop.label} (+${sr.walletGain || 0} 🪙 Bargeld & +${sr.bankGain || 0} 🪙 Bank)! Kehr jetzt zurück zu ${mission.placeLabel}!`;
+      }
+    } else {
+      player.speechText = stop.doneBubble || `✅ ${stop.label}!`;
+      player.speechTimer = 145;
+      if (statusEl) {
+        statusEl.textContent = `✅ ${stop.label}: „${stop.doneBubble}“ Noch ${res.remainingStops} Station draußen in Traumstadt!`;
+      }
+    }
+    renderPraktikumBanner();
+  }
+
+  function renderPraktikumBanner() {
+    if (!praktikumBannerEl) return;
+    const mission = PraktikumManager.getActiveOutdoorMission();
+    if (mission) {
+      lastCompletedOutdoorPlaceId = null;
+      const doneCount = (mission.stops || []).filter((s) => s.done).length;
+      const totalCount = (mission.stops || []).length;
+      const nextStop = (mission.stops || []).find((s) => !s.done);
+      const ret = PraktikumManager.getReturnNavigation(mission.placeId);
+
+      praktikumBannerEl.classList.remove('hidden');
+      praktikumBannerEl.innerHTML = `
+        <div class="fest-banner-info">
+          <strong>💼 Draußen-Aufgabe · ${mission.placeLabel} (Tag ${mission.currentDay}/${mission.daysTotal} · ${doneCount}/${totalCount})</strong>
+          <span>${nextStop ? `Nächster Halt: ${nextStop.icon} ${nextStop.label} (oder tippe aufs Ziel im Bild!)` : 'Alle Ziele erledigt!'}</span>
+        </div>
+        <div class="town-praktikum-actions">
+          ${nextStop ? `<button type="button" id="townPraktikumGoBtn" class="btn btn-small btn-primary">${nextStop.actionLabel}</button>` : ''}
+          <button type="button" id="townPraktikumReturnBtn" class="btn btn-small btn-secondary">🔙 Zurück zu ${ret.label}</button>
+        </div>
+      `;
+      praktikumBannerEl.querySelector('#townPraktikumGoBtn')?.addEventListener('click', () => {
+        if (nextStop) executeOutdoorStop(nextStop, mission);
+      });
+      praktikumBannerEl.querySelector('#townPraktikumReturnBtn')?.addEventListener('click', () => {
+        stateManager.setState(ret.state, ret.payload);
+      });
+      return;
+    }
+
+    if (lastCompletedOutdoorPlaceId) {
+      const ret = PraktikumManager.getReturnNavigation(lastCompletedOutdoorPlaceId);
+      praktikumBannerEl.classList.remove('hidden');
+      praktikumBannerEl.innerHTML = `
+        <div class="fest-banner-info">
+          <strong>✅ Straßen-Aufgabe im ${ret.label} geschafft!</strong>
+          <span>Geh jetzt zurück an deinen Arbeitsplatz für die nächste Aufgabe oder Feierabend.</span>
+        </div>
+        <div class="town-praktikum-actions">
+          <button type="button" id="townPraktikumReturnDoneBtn" class="btn btn-small btn-primary">🔙 Zurück zu ${ret.label}</button>
+          <button type="button" id="townPraktikumDismissBtn" class="btn btn-small btn-secondary">✕</button>
+        </div>
+      `;
+      praktikumBannerEl.querySelector('#townPraktikumReturnDoneBtn')?.addEventListener('click', () => {
+        const targetRet = PraktikumManager.getReturnNavigation(lastCompletedOutdoorPlaceId);
+        lastCompletedOutdoorPlaceId = null;
+        stateManager.setState(targetRet.state, targetRet.payload);
+      });
+      praktikumBannerEl.querySelector('#townPraktikumDismissBtn')?.addEventListener('click', () => {
+        lastCompletedOutdoorPlaceId = null;
+        renderPraktikumBanner();
+      });
+      return;
+    }
+
+    praktikumBannerEl.classList.add('hidden');
+    praktikumBannerEl.innerHTML = '';
+  }
+
   function getNearestCrosswalkX(x) {
     let best = CROSSWALK_XS[0];
     let bestD = Infinity;
@@ -929,6 +1029,18 @@ export function setupTownScreen(stateManager) {
         });
         if (statusEl) statusEl.textContent = `🎉 Du läufst zum ${townFest.boothLabel}!`;
         return;
+      }
+
+      // Click an active outdoor Praktikum target pin in Traumstadt!
+      const outdoorMissionClick = PraktikumManager.getActiveOutdoorMission();
+      if (outdoorMissionClick) {
+        const hitStop = (outdoorMissionClick.stops || []).find(
+          (st) => !st.done && Math.abs(worldX - st.x) <= 58 && worldY >= st.y - 115 && worldY <= st.y + 38
+        );
+        if (hitStop) {
+          executeOutdoorStop(hitStop, outdoorMissionClick);
+          return;
+        }
       }
 
       // Click an Ampel post / pedestrian button!
@@ -2260,9 +2372,55 @@ export function setupTownScreen(stateManager) {
       ctx.restore();
     }
 
-    // Animated city cars on the road + intermittent traffic lights!
+    // Animated city cars on the road + intermittent traffic lights + street fire hydrants!
     drawStreetCars();
     drawTrafficLights();
+
+    // Red street fire hydrants along the shopping street sidewalk
+    [2765, 4725].forEach((hx) => {
+      ctx.save();
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.roundRect(hx - 7, 224, 14, 24, [5, 5, 2, 2]);
+      ctx.fill();
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(hx - 10, 230, 20, 5);
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(hx, 224, 5, Math.PI, 0);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // Pulsing target beacons for active outdoor Praktikum mission stops
+    const activeOutdoorDraw = PraktikumManager.getActiveOutdoorMission();
+    if (activeOutdoorDraw && Array.isArray(activeOutdoorDraw.stops)) {
+      activeOutdoorDraw.stops.forEach((st) => {
+        if (st.done) return;
+        const bob = Math.sin(animFrame * 0.14) * 5;
+        ctx.save();
+        ctx.strokeStyle = activeOutdoorDraw.accent || '#0284c7';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(st.x, st.y + 8, 22 + Math.sin(animFrame * 0.14) * 3, 8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = activeOutdoorDraw.accent || '#0284c7';
+        ctx.beginPath();
+        ctx.roundRect(st.x - 56, st.y - 76 + bob, 112, 24, [12]);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.font = '800 10px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`🎯 ${st.icon} Praktikum`, st.x, st.y - 64 + bob);
+        ctx.restore();
+      });
+    }
 
     // New People to Meet along the Shopping Street & Promenade!
     const currentRoommateId = SocialManager.getRoommate()?.id;
@@ -2414,8 +2572,15 @@ export function setupTownScreen(stateManager) {
     }
   });
 
+  window.addEventListener('runner:praktikum-updated', () => {
+    if (stateManager.getState() === 'TOWN') {
+      renderPraktikumBanner();
+    }
+  });
+
   stateManager.onStateChange((newState, payload) => {
     if (newState === 'TOWN') {
+      lastCompletedOutdoorPlaceId = null;
       if (payload && payload.openShop) {
         stateManager.setState('STORE', { shopId: payload.openShop, aisle: payload.shopTab || null, from: payload.from || 'TOWN' });
         return;
@@ -2476,10 +2641,14 @@ export function setupTownScreen(stateManager) {
       MailboxManager.ensureDailyMail();
       updateCoinsUI();
       renderFestivalBanner();
+      renderPraktikumBanner();
       renderDistrictBar();
       renderTransportBar();
       talkPanel.refresh();
-      if (debtMailRes?.delivered && statusEl) {
+      const activeOutdoorOnEnter = PraktikumManager.getActiveOutdoorMission();
+      if (activeOutdoorOnEnter && statusEl) {
+        statusEl.textContent = `💼 Praktikum draußen: ${activeOutdoorOnEnter.workingText}`;
+      } else if (debtMailRes?.delivered && statusEl) {
         statusEl.textContent = debtMailRes.stage >= 2
           ? '🚓 Eilbrief im Briefkasten: Vorladung der Polizeiwache wegen offener Schulden!'
           : '📬 Neuer Mahnbrief im Briefkasten! Schau rein & mach einen Kompromiss!';

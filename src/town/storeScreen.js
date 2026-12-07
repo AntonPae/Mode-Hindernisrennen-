@@ -805,6 +805,10 @@ export function setupStoreScreen(stateManager) {
         cb();
       });
     },
+    onGoOutdoor: (placeId) => {
+      restoreTryOnConfig();
+      stateManager.setState('TOWN', { from: 'STORE', lastShopId: placeId });
+    },
     onNpcSpeak: (msg, dur) => {
       cashierBubble = msg;
       cashierBubbleTimer = dur;

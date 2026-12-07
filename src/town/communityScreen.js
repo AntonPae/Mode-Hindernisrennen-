@@ -195,6 +195,9 @@ export function setupCommunityScreen(stateManager) {
         cb();
       });
     },
+    onGoOutdoor: (placeId) => {
+      stateManager.setState('TOWN', { from: placeId === 'shelter' ? 'COMMUNITY_SHELTER' : 'COMMUNITY_SCHOOL' });
+    },
     onNpcSpeak: (msg, dur) => {
       npc.speechText = msg;
       npc.speechTimer = dur;

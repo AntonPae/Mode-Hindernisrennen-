@@ -20,12 +20,16 @@ function getAiClient(): GoogleGenAI | null {
     apiKey: apiKey.trim(),
     httpOptions: {
       headers: { 'User-Agent': 'aistudio-build' },
-      timeout: 7000
+      timeout: 15000
     }
   });
 }
 
 let hydrogenQuotaBlockedUntil = 0;
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 function buildNpcSystemInstruction(target: any, context: any): string {
   const name = target?.name || 'Nachbar';
@@ -105,7 +109,10 @@ function getErrorStatus(err: any): number {
   if (typeof err?.status === 'number') return err.status;
   if (typeof err?.error?.code === 'number') return err.error.code;
   if (typeof err?.code === 'number') return err.code;
-  const msg = String(err?.message || '');
+  const msg = String(err?.message || '').toUpperCase();
+  if (msg.includes('403') || msg.includes('PERMISSION_DENIED')) return 403;
+  if (msg.includes('400') || msg.includes('API_KEY_INVALID') || msg.includes('INVALID_ARGUMENT')) return 400;
+  if (msg.includes('401') || msg.includes('UNAUTHENTICATED')) return 401;
   if (msg.includes('503') || msg.includes('UNAVAILABLE')) return 503;
   if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) return 429;
   if (msg.includes('504') || msg.includes('DEADLINE_EXCEEDED')) return 504;
@@ -114,7 +121,16 @@ function getErrorStatus(err: any): number {
   return 500;
 }
 
+function isAuthOrKeyError(err: any): boolean {
+  const status = getErrorStatus(err);
+  const msg = String(err?.message || '').toUpperCase();
+  if (status === 401 || status === 403) return true;
+  if (status === 400 && /API_KEY|API KEY|KEY_INVALID|INVALID ARGUMENT/.test(msg)) return true;
+  return /API_KEY_INVALID|API KEY NOT VALID|PERMISSION_DENIED/.test(msg);
+}
+
 function isTransientGeminiError(err: any): boolean {
+  if (isAuthOrKeyError(err)) return false;
   const status = getErrorStatus(err);
   if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
     return true;
@@ -147,7 +163,7 @@ async function startServer() {
     const ai = getAiClient();
     if (!ai) {
       res.status(503).json({
-        error: 'GEMINI_API_KEY ist auf dem Server noch nicht konfiguriert.',
+        error: 'GEMINI_API_KEY fehlt noch in den „Settings > Secrets“ – ohne gültigen Schlüssel können die Personen nicht antworten.',
         code: 'MISSING_API_KEY'
       });
       return;
@@ -168,81 +184,95 @@ async function startServer() {
       : ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
     let lastError: any = null;
     let sawQuotaErr = Date.now() < hydrogenQuotaBlockedUntil;
+    let sawAuthKeyErr = false;
+    const retryDelays = [0, 250, 600];
 
+    outerLoop:
     for (let i = 0; i < modelCandidates.length; i++) {
       const modelName = modelCandidates[i];
-      try {
-        const reqConfig: any = {
-          systemInstruction: sysInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              reply: {
-                type: Type.STRING,
-                description: 'Die direkte, freundliche deutsche Antwort des Charakters auf die Frage des Spielers (1-3 Sätze).'
+      for (let attempt = 0; attempt < retryDelays.length; attempt++) {
+        if (retryDelays[attempt] > 0) {
+          await sleepMs(retryDelays[attempt]);
+        }
+        try {
+          const reqConfig: any = {
+            systemInstruction: sysInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                reply: {
+                  type: Type.STRING,
+                  description: 'Die direkte, freundliche deutsche Antwort des Charakters auf die Frage des Spielers (1-3 Sätze).'
+                },
+                agreesToMoveIn: {
+                  type: Type.BOOLEAN,
+                  description: 'True NUR, wenn der Spieler gefragt hat ob ihr zusammenziehen/einziehen wollt und der Charakter noch nicht Mitbewohner ist.'
+                }
               },
-              agreesToMoveIn: {
-                type: Type.BOOLEAN,
-                description: 'True NUR, wenn der Spieler gefragt hat ob ihr zusammenziehen/einziehen wollt und der Charakter noch nicht Mitbewohner ist.'
-              }
-            },
-            required: ['reply', 'agreesToMoveIn']
-          }
-        };
-        if (modelName === 'gemini-4-hydrogen') {
-          reqConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-        } else if (modelName === 'gemini-3.1-flash-lite') {
-          reqConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
-        }
-        const response = await ai.models.generateContent({
-          model: modelName,
-          contents,
-          config: reqConfig
-        });
-
-        const rawText = (response.text || '').trim();
-        const parsed = parseModelJson(rawText);
-
-        let reply = (parsed.reply || '').trim();
-        if (reply && Boolean(context?.isRoommate)) {
-          const safeName = String(reqTarget?.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const introRegex = new RegExp(
-            `^(?:(?:hallo|hey|hi|huhu|guten\\s+tag|oh|na\\s+du)[\\s,!.]*)*(?:ich\\s+bin|mein\\s+name\\s+ist)\\s+${safeName}\\b[^.!?]*[.!?]?\\s*`,
-            'i'
-          );
-          const stripped = reply
-            .replace(introRegex, '')
-            .replace(/^(?:schön,?\s*dich\s*kennenzulernen|wollen\s*wir\s*uns\s*kennenlernen|wie\s*heißt\s*du)[^.!?]*[.!?]?\s*/gi, '')
-            .trim();
-          reply = stripped || 'Klar, worüber wollen wir reden? Hier zu Hause ist gerade alles gemütlich!';
-        }
-        if (!reply) {
-          lastError = new Error('Leere Antwort vom Sprachmodell erhalten.');
-          continue;
-        }
-
-        res.json({
-          reply,
-          agreesToMoveIn: Boolean(context?.isRoommate) ? false : Boolean(parsed.agreesToMoveIn)
-        });
-        return;
-      } catch (err: any) {
-        lastError = err;
-        const status = getErrorStatus(err);
-        const msgUpper = String(err?.message || '').toUpperCase();
-        if (status === 429 || msgUpper.includes('RESOURCE_EXHAUSTED') || msgUpper.includes('QUOTA')) {
-          sawQuotaErr = true;
+              required: ['reply', 'agreesToMoveIn']
+            }
+          };
           if (modelName === 'gemini-4-hydrogen') {
-            hydrogenQuotaBlockedUntil = Date.now() + 120_000;
+            reqConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+          } else if (modelName === 'gemini-3.1-flash-lite') {
+            reqConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+          }
+          const response = await ai.models.generateContent({
+            model: modelName,
+            contents,
+            config: reqConfig
+          });
+
+          const rawText = (response.text || '').trim();
+          const parsed = parseModelJson(rawText);
+
+          let reply = (parsed.reply || '').trim();
+          if (reply && Boolean(context?.isRoommate)) {
+            const safeName = String(reqTarget?.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const introRegex = new RegExp(
+              `^(?:(?:hallo|hey|hi|huhu|guten\\s+tag|oh|na\\s+du)[\\s,!.]*)*(?:ich\\s+bin|mein\\s+name\\s+ist)\\s+${safeName}\\b[^.!?]*[.!?]?\\s*`,
+              'i'
+            );
+            const stripped = reply
+              .replace(introRegex, '')
+              .replace(/^(?:schön,?\s*dich\s*kennenzulernen|wollen\s*wir\s*uns\s*kennenlernen|wie\s*heißt\s*du)[^.!?]*[.!?]?\s*/gi, '')
+              .trim();
+            reply = stripped || 'Klar, worüber wollen wir reden? Hier zu Hause ist gerade alles gemütlich!';
+          }
+          if (!reply) {
+            lastError = new Error('Leere Antwort vom Sprachmodell erhalten.');
+            continue;
+          }
+
+          res.json({
+            reply,
+            agreesToMoveIn: Boolean(context?.isRoommate) ? false : Boolean(parsed.agreesToMoveIn)
+          });
+          return;
+        } catch (err: any) {
+          lastError = err;
+          const status = getErrorStatus(err);
+          const msgUpper = String(err?.message || '').toUpperCase();
+          if (isAuthOrKeyError(err)) {
+            sawAuthKeyErr = true;
+            console.warn(`[npc-chat] ${modelName} auth/key error (${status}):`, err?.message || err);
+            break outerLoop;
+          }
+          if (status === 429 || msgUpper.includes('RESOURCE_EXHAUSTED') || msgUpper.includes('QUOTA')) {
+            sawQuotaErr = true;
+            if (modelName === 'gemini-4-hydrogen') {
+              hydrogenQuotaBlockedUntil = Date.now() + 120_000;
+              console.warn(`[npc-chat] ${modelName} quota exceeded, switching model.`);
+              break;
+            }
+          }
+          const transient = isTransientGeminiError(err);
+          console.warn(`[npc-chat] ${modelName} attempt ${attempt + 1} failed (${status}):`, err?.message || err);
+          if (!transient) {
+            break outerLoop;
           }
         }
-        const transient = isTransientGeminiError(err);
-        console.warn(`[npc-chat] ${modelName} failed (${status}):`, err?.message || err);
-        if (transient && i < modelCandidates.length - 1) {
-          continue;
-        }
-        break;
       }
     }
 
@@ -250,16 +280,18 @@ async function startServer() {
     const errMsgUpper = String(lastError?.message || '').toUpperCase();
     const isOverload = status === 503 || status === 504 || errMsgUpper.includes('UNAVAILABLE') || errMsgUpper.includes('DEADLINE_EXCEEDED');
     const isQuotaErr = sawQuotaErr || status === 429 || errMsgUpper.includes('RESOURCE_EXHAUSTED') || errMsgUpper.includes('QUOTA');
-    const friendlyErr = isQuotaErr && isOverload
-      ? 'Das kostenlose Tageslimit ist heute aufgebraucht und der Ausweich-Dienst ist gerade überlastet. In „Settings > Secrets“ lässt sich ein Abrechnungs-API-Key wählen.'
-      : isQuotaErr
-        ? 'Das kostenlose Tageslimit der Gesprächs-KI wurde erreicht. In „Settings > Secrets“ lässt sich ein Abrechnungs-API-Key wählen.'
-        : isOverload
-          ? 'Der Gesprächs-Server ist gerade stark ausgelastet – bitte versuche es gleich noch einmal!'
-          : 'Die Antwort konnte gerade nicht geladen werden. Bitte versuche es gleich noch einmal!';
+    const friendlyErr = sawAuthKeyErr
+      ? 'Der hinterlegte GEMINI_API_KEY in „Settings > Secrets“ ist ungültig oder hat keine Berechtigung.'
+      : isQuotaErr && isOverload
+        ? 'Das kostenlose Tageslimit ist heute aufgebraucht und der Ausweich-Dienst ist gerade überlastet. In „Settings > Secrets“ lässt sich ein Abrechnungs-API-Key wählen.'
+        : isQuotaErr
+          ? 'Das kostenlose Tageslimit der Gesprächs-KI wurde erreicht. In „Settings > Secrets“ lässt sich ein Abrechnungs-API-Key wählen.'
+          : isOverload
+            ? 'Der Gesprächs-Server ist gerade stark ausgelastet – bitte versuche es gleich noch einmal!'
+            : 'Die Antwort konnte gerade nicht geladen werden. Bitte versuche es gleich noch einmal!';
     res.status(status >= 400 && status < 600 ? status : 503).json({
       error: friendlyErr,
-      code: isQuotaErr ? 'GEMINI_QUOTA_EXCEEDED' : 'GEMINI_UPSTREAM_ERROR'
+      code: sawAuthKeyErr ? 'INVALID_API_KEY' : (isQuotaErr ? 'GEMINI_QUOTA_EXCEEDED' : 'GEMINI_UPSTREAM_ERROR')
     });
   });
 

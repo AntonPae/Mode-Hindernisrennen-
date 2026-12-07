@@ -883,7 +883,7 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
   });
 
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timeoutId = controller ? setTimeout(() => controller.abort(), 14000) : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 25000) : null;
   try {
     const resp = await fetch('/api/npc-chat', {
       method: 'POST',

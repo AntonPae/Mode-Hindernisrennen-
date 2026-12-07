@@ -193,6 +193,9 @@ export function setupStationScreen(stateManager) {
         cb();
       });
     },
+    onGoOutdoor: (placeId) => {
+      stateManager.setState('TOWN', { from: placeId === 'fire' ? 'STATION_FIRE' : 'STATION_POLICE' });
+    },
     onNpcSpeak: (msg, dur) => {
       officer.speechText = msg;
       officer.speechTimer = dur;
