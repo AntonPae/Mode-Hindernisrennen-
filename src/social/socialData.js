@@ -828,6 +828,24 @@ function pickRotating(id, list) {
   return list[count % list.length];
 }
 
+const STORE_LABELS = {
+  supermarket: 'Stadt-Supermarkt',
+  salon: 'Friseurladen „Glanz & Schnitt“',
+  boutique: 'Mode- & Style-Boutique',
+  furniture: 'Möbel- & Bau-Kaufhaus',
+  petshop: 'Tierhandlung & Reithof',
+  vehicles: 'Fahrzeug- & Gefährte-Haus'
+};
+
+const STORE_DESCRIPTIONS = {
+  supermarket: 'frisches Obst, Snacks, Koch-Zutaten, Getränke, Tierfutter sowie Tee und Medizin',
+  salon: 'schicke Frisuren und bunte Haarfarben direkt zum Anprobieren',
+  boutique: 'coole Outfits, Oberteile, Hosen, Schuhe und Tickets für neue Renn-Welten',
+  furniture: 'Möbel, Zimmer-Ausbauten (wie Schlafzimmer, Tierzimmer, WG-Zimmer, Stall) und Gartendeko',
+  petshop: 'niedliche Haustiere, treue Reittiere (Pferde, Pony, Einhorn) und Tier-Zubehör',
+  vehicles: 'Skateboards, Scooter, Fahrräder, Motorräder und Traum-Autos'
+};
+
 function buildLocalPersonReply(target, playerText, sceneContext, meta) {
   const {
     id,
@@ -837,10 +855,14 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
     hasOwnRoom,
     roommateLife,
     petNames,
-    homeState
+    homeState,
+    economy
   } = meta;
-  const q = String(playerText || '').toLowerCase();
+  const raw = String(playerText || '').trim();
+  const q = raw.toLowerCase();
   const scene = sceneContext?.scene || 'town';
+  const shopId = sceneContext?.shopId || null;
+  const shopName = (shopId && STORE_LABELS[shopId]) || 'diesem Laden';
   const neighbor = NEIGHBOR_DIRECTORY[id] || null;
   const petMention = petNames.length > 0 ? petNames[0] : null;
   const explicitMoveIn = /(zusammen\s*zieh|zusammen\s*wohn|einzieh|bei mir (wohn|leb)|mit mir (wohn|leb)|ziehst du (zu|mit)|mitbewohner|in mein haus|wg gründen|wg mit mir)/i.test(q);
@@ -852,89 +874,421 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
     };
   }
 
-  if (isRoommateNow) {
-    if (/(zusammen\s*zieh|einzieh|wg|wie gefällt.*wg|zuhause|zu hause|haus)/i.test(q)) {
-      return {
-        reply: hasOwnRoom
-          ? `Unsere WG ist einfach traumhaft – und mein eigenes Zimmer liebe ich ganz besonders! 🏡💛`
-          : `Ich fühle mich hier in unserem Haus total wohl mit dir! Und vielleicht gibt es bald ja sogar ein eigenes WG-Zimmer für mich. 🏡😊`,
-        agreesToMoveIn: false
-      };
-    }
-    if (/(hunger|essen|koch|kühlschrank|snack|waffel|kuchen|pizza|lecker)/i.test(q)) {
-      if ((roommateLife?.hunger ?? 75) < 45) {
+  const debt = economy?.debt ?? 0;
+  const debtStoreName = economy?.debtStoreName || 'Stadt-Laden';
+  const debtStage = economy?.debtStage ?? 0;
+  const bankBalance = economy?.bankBalance ?? 0;
+  const walletCoins = economy?.walletCoins ?? 0;
+  const creditLimit = economy?.creditLimit ?? 300;
+  const availableCredit = economy?.availableCredit ?? creditLimit;
+  const totalFunds = bankBalance + walletCoins;
+  const jailStatus = economy?.jailStatus || { inJail: false, remainingSec: 0 };
+  const unreadMail = economy?.unreadMail ?? 0;
+  const level = economy?.level ?? 1;
+  const totalMeters = economy?.totalMeters ?? 0;
+
+  // 1. Schulden / Kredit / Mahnung / Raten / Offener Betrag
+  if (/(schuld|kredit|mahnung|abzahl|rückstand|offen.*betrag|aufschreib|rate\b|konto.*minus|bezahl.*später|noch.*offen)/i.test(q)) {
+    if (debt > 0) {
+      if (jailStatus.inJail) {
         return {
-          reply: `Oh ja, mein Bauch grummelt tatsächlich schon ein bisschen! Wollen wir zusammen etwas Leckeres essen? 🍲😋`,
+          reply: `Ja, du hast aktuell noch ${debt} 🪙 Schulden${debtStoreName ? ` (${debtStoreName})` : ''}, aber du sitzt gerade noch ${jailStatus.remainingSec} Sekunden deine Zeit ab – danach sind sie komplett getilgt! 🔒`,
+          agreesToMoveIn: false
+        };
+      }
+      if (totalFunds >= debt) {
+        return {
+          reply: `Ja, du hast noch ${debt} 🪙 Schulden (${debtStoreName}). Mit deinen ${walletCoins} 🪙 Bargeld und ${bankBalance} 🪙 auf der Bank kannst du sie in der 🏦 Traum-Bank${debtStage >= 2 ? ' oder bei der 🚓 Polizei' : ''} sofort komplett begleichen!`,
+          agreesToMoveIn: false
+        };
+      }
+      if (debtStage >= 2) {
+        return {
+          reply: `Ja, du hast noch ${debt} 🪙 offene Schulden (${debtStoreName}) – und Kommissarin Paula wartet schon bei der 🚓 Polizei! Mit einem Praktikum oder Minispielen kannst du schnell Münzen sammeln oder Schulden abarbeiten.`,
           agreesToMoveIn: false
         };
       }
       return {
-        reply: newPerson?.favoriteFood
-          ? `Gerade bin ich noch gut satt, aber für ${newPerson.favoriteFood} ist bei mir eigentlich immer Platz! 😋`
-          : `Mir geht es gut! Wenn du magst, setzen wir uns gleich gemütlich zusammen an den Küchentisch. 🍽️`,
+        reply: `Ja, aktuell hast du noch ${debt} 🪙 Schulden (${debtStoreName}). Du hast ${walletCoins} 🪙 Bargeld und ${bankBalance} 🪙 auf der Bank – in der 🏦 Traum-Bank oder durch ein Praktikum kannst du sie nach und nach abbauen!`,
         agreesToMoveIn: false
       };
     }
-    if (/(durst|trink|wasser|saft|kakao|limo|kaffee)/i.test(q)) {
+    return {
+      reply: `Nein, du hast aktuell überhaupt keine Schulden (0 🪙)! Du hast ${walletCoins} 🪙 Bargeld und ${bankBalance} 🪙 auf deinem Bankkonto${scene === 'store' || scene === 'bank' ? ` (Kreditrahmen: bis zu ${availableCredit} 🪙)` : ''}. ✅`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 2. Gefängnis / Polizei / Strafe
+  if (/(gefängnis|knast|zelle|haft|strafe|polizei|paula|verhaft|urteil)/i.test(q)) {
+    if (jailStatus.inJail) {
       return {
-        reply: (roommateLife?.thirst ?? 75) < 45
-          ? `Ein frisches Glas Wasser oder Kakao wäre jetzt richtig super – ich habe ziemlich Durst! 🥤`
-          : `Danke der Nachfrage! Ein Schluck zwischendurch tut immer gut, besonders nach dem Herumlaufen. 🥤😊`,
+        reply: `Im Moment bist du noch ${jailStatus.remainingSec} Sekunden in der Polizei-Zelle! Tipp: Lies das Buch in der Zelle, dann vergeht die Zeit schneller. 📖`,
         agreesToMoveIn: false
       };
     }
-    if (/(arbeit|job|verdien|geld|münz|schicht)/i.test(q)) {
+    if (debt > 0) {
+      return {
+        reply: debtStage >= 2
+          ? `Da noch ${debt} 🪙 Schulden offen sind, liegt dein Fall schon bei Kommissarin Paula in der 🚓 Polizeiwache! Schau dort vorbei, um das zu klären.`
+          : `Noch ist alles ruhig – aber du hast ${debt} 🪙 Schulden. Zahl sie rechtzeitig in der 🏦 Traum-Bank ab, dann bleibt alles friedlich! 🚓`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: `Bei der Polizei liegt nichts gegen dich vor – du hast 0 🪙 Schulden und keine Strafen! In der Polizeiwache kannst du sogar ein Praktikum machen. 🚓✨`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 3. Geld / Kontostand / Bargeld / Münzen / Bank / Verdienen
+  if (/(wie\s*viel.*geld|mein.*geld|kontostand|konto\b|bargeld|portemonnaie|münz|bank\b|kreditlimit|kreditrahmen|pleite|geld\s*verdien|verdien.*geld|reicht.*geld|💵|💰|🪙)/i.test(q)) {
+    if (/(verdien|bekomm.*geld|samm.*geld|pleite|mehr geld|woher.*geld|wie\s+(?:kann|soll|mach|bekomm).*(?:geld|münz))/i.test(q)) {
+      return {
+        reply: `Du hast gerade ${walletCoins} 🪙 Bargeld und ${bankBalance} 🪙 auf der Bank. Neues Geld verdienst du beim Hindernisrennen, im Traum-Café, beim Hundesitting, auf dem Flohmarkt oder beim Praktikum in den Läden! 🪙`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: `Aktuell hast du ${walletCoins} 🪙 Bargeld und ${bankBalance} 🪙 auf der 🏦 Traum-Bank (zusammen ${totalFunds} 🪙)${debt > 0 ? ` – dazu kommen noch ${debt} 🪙 offene Schulden` : ' und 0 🪙 Schulden'}. 🪙`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 4. Gesundheit / Arzt / Tierarzt / Medizin / Krankheit
+  if (/(krank|erkält|bauch|fieber|schnupfen|gesund|arzt|ärztin|tierarzt|klinik|praxis|medizin|heilen|tee\b|pill|schmerz)/i.test(q)) {
+    const sickPetsObj = homeState?.health?.sickPets || {};
+    const sickPetIds = Object.keys(sickPetsObj).filter((k) => sickPetsObj[k]);
+    const medCount = homeState?.inventory?.medicine || 0;
+    const petMedCount = homeState?.inventory?.petMedicine || 0;
+
+    if (roommateLife?.sick && isRoommateNow) {
+      return {
+        reply: `Hatschi… ich habe gerade „${roommateLife.sick.label}“. Etwas Medizin (${medCount}x vorrätig) oder ein Besuch in der Arzt-Praxis wäre super lieb! 🤒💊`,
+        agreesToMoveIn: false
+      };
+    }
+    if (homeState?.health?.playerSick) {
+      return {
+        reply: `Oh je, du bist gerade erkältet (${homeState.health.playerSick.label})! ${medCount > 0 ? `Du hast noch ${medCount}x Medizin/Tee im Schrank` : 'Hol dir im Supermarkt Tee oder besuche die Arzt-Praxis in Traumstadt'}, damit du schnell wieder fit wirst! 🍵🩺`,
+        agreesToMoveIn: false
+      };
+    }
+    if (sickPetIds.length > 0) {
+      return {
+        reply: `Eines deiner Haustiere kränkelt gerade! ${petMedCount > 0 ? `Du hast noch ${petMedCount}x Tier-Medizin dabei` : 'Besuche die 🩺 Tierarzt-Praxis oder hol Tier-Medizin im Supermarkt'}, damit es ihm schnell besser geht! 🐾`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: `Du und alle deine Tiere seid gerade kerngesund! Für den Notfall hast du ${medCount}x Medizin und ${petMedCount}x Tier-Medizin im Vorrat. 🩺✨`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 5. Praktikum / Aushelfen / Arbeit / Job
+  if (/(praktikum|aushelfen|mitarbeit|mithelfen|arbeit|job\b|schicht|lohn|gehalt)/i.test(q)) {
+    if (isRoommateNow) {
       if (roommateLife?.activity === 'working') {
         return {
-          reply: `Ich bin gerade noch fleißig bei meiner Schicht (${newPerson?.jobPlace || 'in der Stadt'}) und bringe gleich Münzen für uns mit! 💼🪙`,
+          reply: `Ich arbeite gerade bei meiner Schicht (${newPerson?.jobPlace || 'in der Stadt'}) und bringe gleich verdiente Münzen für uns mit! 💼🪙`,
           agreesToMoveIn: false
         };
       }
       return {
-        reply: `Als ${newPerson?.jobTitle || 'Unterstützung in der Stadt'} macht mir die Arbeit richtig Spaß – gleich kann ich wieder ein paar Münzen verdienen! 💼✨`,
+        reply: `Als ${newPerson?.jobTitle || 'Unterstützung in der Stadt'} verdiene ich gern Münzen für unsere WG! Du kannst mich über die WG-Karte zur Arbeit schicken. 💼✨`,
         agreesToMoveIn: false
       };
     }
-    if (/(schlaf|müde|bett|zimmer|ausruh)/i.test(q)) {
-      if (roommateLife?.activity === 'sleeping') {
+    if (scene === 'store' || scene === 'police_station' || scene === 'fire_station' || scene === 'vet_clinic' || scene === 'doctor_clinic' || scene === 'school' || scene === 'animal_shelter') {
+      return {
+        reply: `Du kannst hier jederzeit ein Praktikum (2, 3 oder 5 Tage) starten! Damit verdienst du täglich Münzen${debt > 0 ? ` und baust automatisch deine ${debt} 🪙 Schulden ab` : ''}. Tippe einfach auf „Praktikum starten“! 💼`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: `Arbeiten und Münzen verdienen kannst du im 🍦 Traum-Café, beim 🐾 Hundesitting, auf dem Flohmarkt oder durch ein Praktikum in den Stadt-Geschäften, der Klinik, Schule oder Wache! 💼🪙`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 6. Einkaufen / Wo gibt es ... / Was verkaufst du / Preise / Kasse / Korb
+  if (/(was (gibt|verkauf|habt|kann man|bekomm|kostet)|angebot|sortiment|kostet|kosten|preis|wo\s+(kauf|find|gibt|bekomm|kann|krieg|mach|gibts|gibt's)|ich\s+(such|brauch|möcht|will)\b|einkauf|korb|kasse|bezahl|kaufen)/i.test(q)) {
+    if (/(haare|frisur|färb|locken|zopf)/i.test(q)) {
+      return {
+        reply: `Neue Frisuren und Haarfarben findest du im 💇 Friseurladen „Glanz & Schnitt“ auf der Stadt-Straße – dort kannst du alles direkt am Spiegel ausprobieren!`,
+        agreesToMoveIn: false
+      };
+    }
+    if (/(kleid|outfit|hose|shirt|pulli|schuh|jacke|ticket|welt|mode|anzieh)/i.test(q)) {
+      return {
+        reply: `Neue Outfits, Schuhe und Lauf-Welt-Tickets gibt es in der 👗 Mode- & Style-Boutique auf der Stadt-Straße!`,
+        agreesToMoveIn: false
+      };
+    }
+    if (/(möbel|bett|sofa|tisch|küche|zimmer|garten|stall|bau)/i.test(q)) {
+      return {
+        reply: `Möbel, Gartendeko und ganze neue Zimmer (z. B. Tierzimmer, Schlafzimmer, WG-Zimmer oder Stall) bekommst du im 🛋️ Möbel- & Bau-Kaufhaus!`,
+        agreesToMoveIn: false
+      };
+    }
+    if (/(auto|wagen|cabrio|sportwagen|suv|camper|fahrrad|roller|scooter|skateboard|motorrad|quad|gefährt)/i.test(q)) {
+      return {
+        reply: `Skateboards, Scooter, Fahrräder, Motorräder und große Autos gibt es im 🚗 Fahrzeug- & Gefährte-Haus auf der Stadt-Straße!`,
+        agreesToMoveIn: false
+      };
+    }
+    if (/(pferd|pony|einhorn|reittier|haustier)/i.test(q)) {
+      return {
+        reply: `Haustiere und Reittiere wie Pony, Pferd oder Einhorn findest du in der 🐾 Tierhandlung & Reithof – dort kannst du dir deinen Liebling aussuchen!`,
+        agreesToMoveIn: false
+      };
+    }
+    if (/(essen|snack|obst|trink|getränk|tee|medizin|futter)/i.test(q) && scene === 'store' && shopId !== 'supermarket') {
+      return {
+        reply: `Frische Snacks, Koch-Zutaten, Getränke, Tierfutter und Medizin gibt es im 🛒 Stadt-Supermarkt gleich nebenan auf der Einkaufsstraße!`,
+        agreesToMoveIn: false
+      };
+    }
+    if (scene === 'store' && shopId && STORE_DESCRIPTIONS[shopId]) {
+      return {
+        reply: `Hier im ${shopName} bekommst du ${STORE_DESCRIPTIONS[shopId]}. Geh einfach zu den Regalen, leg deine Wunschsachen in den Korb und bezahle dann hier an der Kasse! 🛍️`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: `Auf der Einkaufsstraße von Traumstadt findest du den Supermarkt, Friseur, Mode-Boutique, Möbel-Kaufhaus, Tierhandlung und das Fahrzeug-Haus – einfach reinspazieren und in den Korb legen! 🛍️`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 7. Haustiere / Reittiere / Autos / Mitfahren
+  if (/(tier|hund|katze|hase|papagei|fuchs|pferd|einhorn|pony|reiten|auto|fahrzeug|gefährt|fahren|sitzen|daneben|bello|mieze|gassi)/i.test(q)) {
+    const activeTr = economy?.activeTransport;
+    const petMode = economy?.petTransportMode || 'alongside';
+    if (activeTr && petNames.length > 0) {
+      return {
+        reply: `Du hast ${petNames.length === 1 ? `${petMention}` : `${petNames.length} Tiere (${petNames.join(', ')})`} dabei! In der Transport-Leiste kannst du wählen, ob sie ${petMode === 'ride' ? 'wie jetzt mit dir zusammen sitzen 💺' : 'neben dir herlaufen 🏃'} sollen.`,
+        agreesToMoveIn: false
+      };
+    }
+    if (petMention) {
+      return {
+        reply: `Du hast gerade ${petNames.length === 1 ? `„${petMention}“` : `${petNames.length} Tiere`} dabei! Wenn du ein Reittier oder Auto nutzt, kannst du selbst entscheiden, ob sie daneben laufen oder mit dir zusammen sitzen. 🐾`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: `In der 🐾 Tierhandlung warten süße Haustiere und Reittiere auf dich, und im 🚗 Fahrzeug-Haus gibt es große Autos zum Fahren auf der Straße!`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 8. Briefkasten / Post / Einladung / Event
+  if (/(brief|post|einladung|fest\b|party|event|briefkasten|nachricht)/i.test(q)) {
+    return {
+      reply: unreadMail > 0
+        ? `In deinem 📬 Briefkasten ${unreadMail === 1 ? 'liegt noch 1 ungelesener Brief' : `liegen noch ${unreadMail} ungelesene Briefe`}! Schau mal rein – da warten oft spannende Ausflüge und Münzen.`
+        : `Dein 📬 Briefkasten ist gerade komplett gelesen! Du kannst jederzeit neue Freunde zu einer Schatzsuche, Party oder ins Café einladen.`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 9. Level / Rekord / Rennen / Highscore
+  if (/(level|rekord|highscore|rennen|laufen|punkte|abenteuer|meter)/i.test(q)) {
+    return {
+      reply: `Du bist aktuell auf 🏆 Level ${level} und schon ${totalMeters} Meter in den Hindernisrennen gelaufen! Je höher dein Level, desto mehr coole Extras werden in den Läden freigeschaltet. 🏃✨`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 10. WG / Haus / Einziehen / Zimmer
+  if (/(zusammen\s*zieh|einzieh|wg\b|haus\b|zuhause|zu hause|zimmer|garten|stall)/i.test(q)) {
+    if (isRoommateNow) {
+      return {
+        reply: hasOwnRoom
+          ? `Unsere WG ist richtig schön – und mein eigenes WG-Zimmer liebe ich ganz besonders! 🏡💛`
+          : `Ich wohne total gern mit dir zusammen in unserem Traumhaus! Vielleicht holen wir bald noch ein eigenes WG-Zimmer im Möbel-Kaufhaus. 🏡😊`,
+        agreesToMoveIn: false
+      };
+    }
+    if (newPerson) {
+      return {
+        reply: `Dein Traumhaus klingt richtig gemütlich! Wenn wir zusammenziehen sollen, frag mich einfach direkt „Wollen wir zusammenziehen?“! 🏡✨`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: `In deinem 🏡 Haus & Garten kannst du Zimmer ausbauen, kochen, schlafen, Tiere pflegen und sogar mit einem Freund eine WG gründen!`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 11. Essen / Trinken / Schlafen / Müde
+  if (/(hunger|essen|koch|kühlschrank|snack|waffel|kuchen|pizza|lecker|lieblingsessen|eis\b|durst|trink|wasser|saft|kakao|kaffee|schlaf|müde|bett|ausruh)/i.test(q)) {
+    if (isRoommateNow) {
+      if (/(durst|trink|wasser|saft|kakao|kaffee)/i.test(q)) {
         return {
-          reply: `Chrrr… ich ruhe mich gerade ein bisschen aus, damit ich gleich wieder voller Energie bin! 😴💤`,
+          reply: (roommateLife?.thirst ?? 75) < 45
+            ? `Ich habe tatsächlich ziemlichen Durst – ein Glas Saft oder Kakao wäre super! 🥤`
+            : `Danke dir, bei mir ist gerade alles bestens (Durst: ${Math.round(roommateLife?.thirst ?? 75)}%). Wenn du Durst hast, schau gern an den Kühlschrank! 🥤`,
           agreesToMoveIn: false
         };
       }
-      return {
-        reply: (roommateLife?.energy ?? 85) < 40
-          ? `Ich bin ehrlich gesagt schon ein bisschen müde – ein kleines Nickerchen wäre bald perfekt! 😴`
-          : `Ich bin hellwach und voller Energie! ${hasOwnRoom ? 'Mein eigenes Zimmer ist aber auch super gemütlich.' : 'Unser Wohnzimmer ist richtig gemütlich!'} 😊`,
-        agreesToMoveIn: false
-      };
-    }
-    if (/(krank|erkält|bauch|gesund|arzt|klinik|medizin|fieber)/i.test(q)) {
-      if (roommateLife?.sick) {
+      if (/(schlaf|müde|bett|ausruh)/i.test(q)) {
         return {
-          reply: `Hatschi… ich habe gerade „${roommateLife.sick.label}“. Ein Besuch in der Klinik oder etwas Medizin wäre super lieb! 🤒💊`,
-          agreesToMoveIn: false
-        };
-      }
-      if (homeState?.health?.playerSick) {
-        return {
-          reply: `Oh nein, ruh dich gut aus oder schau kurz in der Klinik vorbei – ich pass hier solange auf alles auf! 💛🍵`,
+          reply: (roommateLife?.energy ?? 85) < 40
+            ? `Ich bin ehrlich gesagt ziemlich müde (Energie ${Math.round(roommateLife?.energy ?? 50)}%) – ein Nickerchen wäre bald toll! 😴`
+            : `Ich bin noch voller Energie (${Math.round(roommateLife?.energy ?? 85)}%)! Wenn du müde bist, kannst du dich jederzeit auf Sofa oder Bett ausruhen. 😊`,
           agreesToMoveIn: false
         };
       }
       return {
-        reply: `Mir geht es heute richtig gut und ich fühle mich fit! Wie geht es dir denn? 😊✨`,
+        reply: (roommateLife?.hunger ?? 75) < 45
+          ? `Mein Bauch grummelt wirklich schon ein bisschen! Wollen wir zusammen etwas in der Küche kochen? 🍲😋`
+          : `Gerade bin ich satt (${Math.round(roommateLife?.hunger ?? 75)}%), aber ${newPerson?.favoriteFood ? `für ${newPerson.favoriteFood} ` : ''}bin ich später immer zu haben! 😋`,
         agreesToMoveIn: false
       };
     }
-    if (/(tier|hund|katze|haustier|gassi|streichel)/i.test(q)) {
+    if (newPerson?.favoriteFood && /(essen|lieblingsessen|eis|waffel|kakao|magst)/i.test(q)) {
       return {
-        reply: petMention
-          ? `Ich hab ${petMention} total ins Herz geschlossen! Es ist so schön lebendig bei uns zu Hause. 🐾💛`
-          : `Ich liebe Tiere total! Wenn ein tierischer Freund durch unser Haus flitzt, ist sofort gute Laune da. 🐾`,
+        reply: `Am allerliebsten mag ich ${newPerson.favoriteFood}! Und du – was isst oder trinkst du am liebsten? 😋`,
         agreesToMoveIn: false
       };
     }
+    const pHunger = Math.round(homeState?.needs?.hunger ?? 80);
+    const pThirst = Math.round(homeState?.needs?.thirst ?? 80);
+    const pEnergy = Math.round(homeState?.needs?.energy ?? 85);
+    return {
+      reply: `Deine Werte gerade: Sättigung ${pHunger}%, Durst ${pThirst}%, Energie ${pEnergy}%. Im 🛒 Supermarkt oder in deiner Küche kannst du jederzeit etwas essen und trinken! 🍎🥤`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 12. Wer bist du / Wie heißt du / Hobby
+  if (/(wer bist du|wie heißt du|wie heisst du|was machst du|was bist du|dein name|hobby|freizeit|erzähl.*über dich)/i.test(q)) {
+    if (isRoommateNow) {
+      return {
+        reply: `Na ich bin's, ${name} – dein/e Mitbewohner/in und ${newPerson?.jobTitle || newPerson?.role || 'Freund/in'}! Mein liebstes Hobby ist: ${newPerson?.hobby || 'Musik und Traumstadt entdecken'}. 😊`,
+        agreesToMoveIn: false
+      };
+    }
+    if (newPerson) {
+      return {
+        reply: `Ich bin ${newPerson.name}, ${newPerson.role}! In meiner Freizeit liebe ich es, ${newPerson.hobby}. ${newPerson.icon}`,
+        agreesToMoveIn: false
+      };
+    }
+    if (scene === 'store') {
+      return {
+        reply: `Ich bin ${name}${target?.kind === 'cashier' ? ` und arbeite hier an der Kasse im ${shopName}` : ` (${target?.role || 'Stammgast hier im Laden'})`}! Wie kann ich dir heute helfen? 😊`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: `Ich bin ${name}${target?.role ? ` (${target.role})` : ''}! Schön, dass wir miteinander sprechen – frag mich gern alles über Traumstadt oder dein Konto. 😊`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 13. Wie geht es dir / Alles gut / Wie läuft's
+  if (/(wie geht|wie gehts|alles gut|alles klar|wie läuft|gehts dir)/i.test(q)) {
+    if (isRoommateNow && roommateLife?.sick) {
+      return {
+        reply: `Danke der Nachfrage – leider habe ich gerade „${roommateLife.sick.label}“, aber mit ein bisschen Ruhe wird es bestimmt bald besser! 🤒`,
+        agreesToMoveIn: false
+      };
+    }
+    if (scene === 'store') {
+      return {
+        reply: `Mir geht es super, danke der Nachfrage! Hier im ${shopName} ist heute angenehmer Betrieb. Wie geht es dir – suchst du etwas Bestimmtes? 😊`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: `Mir geht es richtig gut, danke dass du fragst! Wie geht es dir heute in der Traumstadt? 😊✨`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 14. Uhrzeit / Wetter / Danke / Tschüss / Hilfe
+  if (/(wie\s*spät|uhrzeit|welche\s*zeit|wieviel\s*uhr|wie\s*viel\s*uhr)/i.test(q)) {
+    let timeStr = '';
+    try {
+      timeStr = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      timeStr = 'gerade genau die beste Zeit';
+    }
+    return {
+      reply: `Es ist aktuell ${timeStr} Uhr – die perfekte Zeit für ein Abenteuer oder einen Stadtbummel in Traumstadt! 🕒✨`,
+      agreesToMoveIn: false
+    };
+  }
+  if (/(wetter|sonne|regen|warm|kalt|schnee)/i.test(q)) {
+    return {
+      reply: `In der Traumstadt strahlt heute herrlicher Sonnenschein – bestes Wetter zum Spazieren, Reiten oder Autofahren! ☀️😊`,
+      agreesToMoveIn: false
+    };
+  }
+  if (/(tschüss|tschüß|ciao|auf wiedersehen|bis bald|bis später)/i.test(q)) {
+    return {
+      reply: `Bis ganz bald! Pass gut auf dich und deine Tiere auf und hab viel Spaß in der Traumstadt! 👋💛`,
+      agreesToMoveIn: false
+    };
+  }
+  if (/(danke|vielen dank|lieb von dir|super|toll|klasse)/i.test(q)) {
+    return {
+      reply: `Sehr gern geschehen! Wenn du noch eine Frage hast, sag mir jederzeit Bescheid! 💛✨`,
+      agreesToMoveIn: false
+    };
+  }
+  if (/(hilfe|was soll ich|was kann ich|tipp|wie funktioniert)/i.test(q)) {
+    return {
+      reply: debt > 0
+        ? `Mein Tipp gerade: Du hast noch ${debt} 🪙 Schulden – schau in der 🏦 Traum-Bank vorbei oder verdiene mit einem Praktikum / im Café schnell neue Münzen!`
+        : `Tipp: Verdiene Münzen im Rennen, Café oder beim Hundesitting, richte dein Traumhaus ein, hol dir Reittiere oder Fahrzeuge und triff neue Freunde auf der Promenade! 🌟`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 15. Reines Hallo / Begrüßung ohne weitere Spezialfrage
+  const strippedGreeting = q.replace(/[!?.,…\s\u{1F300}-\u{1FAFF}]+/gu, ' ').trim();
+  if (/^(hallo|hi|hey|huhu|guten tag|guten morgen|guten abend|moin|servus|na|na du)(\s+(du|ihr|leute|mia|tom|lina|mila|jonas|paula|max|frieda|weber|kaya))?$/i.test(strippedGreeting)) {
+    if (isRoommateNow) {
+      return {
+        reply: `Hey! Schön, dich zu sehen! Hast du eine Frage oder wollen wir gleich zusammen etwas unternehmen? 🏡😊`,
+        agreesToMoveIn: false
+      };
+    }
+    if (scene === 'store') {
+      return {
+        reply: `Hallo und herzlich willkommen im ${shopName}! Kann ich dir bei Preisen, Produkten, deinen Schulden oder einem Praktikum helfen? 😊`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: `Hallo! Schön, dass du mit mir sprichst! Frag mich einfach alles, was du wissen möchtest – zum Beispiel zu Schulden, Geld, Läden oder Tieren. 😊`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 16. Offene Frage mit Fragezeichen oder Fragewort: direkt auf die Frage eingehen statt Floskel!
+  const looksLikeQuestion = raw.includes('?') || /\b(wie|was|wo|wann|warum|wieso|weshalb|wer|welch|kann|darf|soll|muss|hast|bist|gibt|habe|ist|sind)\b/i.test(q);
+  if (looksLikeQuestion) {
+    const snippet = raw.replace(/\s+/g, ' ').slice(0, 44);
+    if (scene === 'store') {
+      return {
+        reply: `Gute Frage zu „${snippet}“! Hier im ${shopName} helfe ich dir gern zu Sortiment, Preisen, Praktikum, deinem Kontostand (${bankBalance} 🪙 Bank / ${walletCoins} 🪙 Bargeld) oder deinen Schulden (${debt} 🪙). Frag mich einfach noch genauer! 😊`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: `Zu deiner Frage („${snippet}“): Ich helfe dir gern rund um Traumstadt, dein Geld (${walletCoins + bankBalance} 🪙), Schulden (${debt} 🪙), Häuser, Läden, Praktika oder Tiere – schreib mir einfach mit einem dieser Stichwörter! 💬`,
+      agreesToMoveIn: false
+    };
+  }
+
+  if (isRoommateNow) {
     return {
       reply: pickRotating(id, [
         `Schön, dass wir kurz plaudern! ${newPerson?.hobby ? `Ich habe gerade über mein Hobby (${newPerson.hobby}) nachgedacht.` : 'Hier zu Hause ist es richtig gemütlich!'} 😊`,
@@ -945,52 +1299,6 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
           ? `Wenn wir später Hunger bekommen, hätten wir vielleicht Lust auf ${newPerson.favoriteFood}! 😋`
           : `Danke, dass du fragst! Mir gefällt es hier zusammen richtig gut. 💛`
       ]),
-      agreesToMoveIn: false
-    };
-  }
-
-  if (/(wer bist du|wie heißt du|erzähl.*über dich|kenn.*lernen|was machst du|hobby|freizeit)/i.test(q)) {
-    if (newPerson) {
-      return {
-        reply: `Ich bin ${newPerson.name}, ${newPerson.role}! Am liebsten verbringe ich meine Zeit damit: ${newPerson.hobby}. ${newPerson.icon}`,
-        agreesToMoveIn: false
-      };
-    }
-    if (neighbor) {
-      return {
-        reply: `Ich bin ${neighbor.name} (${neighbor.role}). ${neighbor.topics[0]}`,
-        agreesToMoveIn: false
-      };
-    }
-  }
-
-  if (/(essen|hunger|lieblingsessen|eis|kuchen|waffel|snack|lecker)/i.test(q)) {
-    if (newPerson?.favoriteFood) {
-      return {
-        reply: `Am allerliebsten mag ich ${newPerson.favoriteFood}! Und du – was isst du am liebsten? 😋`,
-        agreesToMoveIn: false
-      };
-    }
-    if (scene === 'icecream') {
-      return {
-        reply: `Das Eis und der Kuchen hier im Café duften himmlisch – eine Kugel geht doch immer! 🍨✨`,
-        agreesToMoveIn: false
-      };
-    }
-  }
-
-  if (/(tier|hund|katze|haustier|bello|mieze|gassi|tierheim)/i.test(q)) {
-    return {
-      reply: petMention
-        ? `Dein ${petMention} sieht ja unglaublich niedlich und fröhlich aus! Ich liebe Tiere über alles! 🐾💛`
-        : `Tiere machen die Traumstadt gleich doppelt so lebendig – ich könnte ihnen stundenlang zuschauen! 🐾😊`,
-      agreesToMoveIn: false
-    };
-  }
-
-  if (/(danke|lieb|super|toll|schön|klasse|freund)/i.test(q)) {
-    return {
-      reply: `Ach, wie lieb von dir! Mit dir zu plaudern macht mir jedes Mal richtig gute Laune! 💛✨`,
       agreesToMoveIn: false
     };
   }
@@ -1015,8 +1323,8 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
 
   const sceneReplies = {
     bank: [
-      `In der Traum-Bank ist heute alles bestens sortiert! Sparen lohnt sich immer für dein Traumhaus. 🏦🪙`,
-      `Deine Münzen sind bei uns sicher aufbewahrt – schau gern jederzeit für Einzahlungen oder Tipps vorbei! 😊`
+      `In der Traum-Bank hast du aktuell ${bankBalance} 🪙 auf dem Konto${debt > 0 ? ` und ${debt} 🪙 Schulden` : ' und keine Schulden'}. Wie kann ich helfen? 🏦`,
+      `Deine Münzen sind bei uns sicher aufbewahrt – frag mich gern nach Kontostand, Kredit oder Rückzahlung! 😊`
     ],
     vet_clinic: [
       `Alle Tierchen sollen sich rundum wohlfühlen! Mit ein bisschen Fürsorge sind deine Lieblinge immer topfit. 🩺🐾`,
@@ -1035,8 +1343,9 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
       `Danke, dass du ein Herz für Tiere hast – jedes einzelne Tier hier liebt Besuch! 🐕🐈`
     ],
     police_station: [
-      `In der Traumstadt achten wir alle gut aufeinander – hier auf der Straße ist heute alles sicher und friedlich! 🚓✨`,
-      `Danke für deine Aufmerksamkeit! Gemeinsam halten wir unsere Stadt freundlich und hilfsbereit. 👍`
+      debt > 0
+        ? `In deiner Akte stehen noch ${debt} 🪙 Schulden – sag mir gern, wenn wir das hier direkt klären sollen! 🚓`
+        : `In der Traumstadt achten wir alle gut aufeinander – bei dir ist alles sauber und schuldenfrei! 🚓✨`
     ],
     fire_station: [
       `Die Feuerwehr-Ausrüstung glänzt und wir sind jederzeit einsatzbereit! Zum Glück ist heute alles ruhig. 🚒✨`,
@@ -1055,8 +1364,8 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
       `Du servierst hier mit so viel Herz – da schmeckt jede Kugel gleich doppelt so gut! 😋`
     ],
     store: [
-      `Schau dich ganz in Ruhe um – heute gibt es wieder richtig schöne Sachen zu entdecken! 🛍️✨`,
-      `Wenn du etwas für dein Outfit, dein Haus oder deine Tiere suchst, wirst du hier bestimmt fündig! 😊`
+      `Willkommen im ${shopName}! Frag mich gern nach Preisen, Produkten, deinen Schulden oder einem Praktikum! 🛍️`,
+      `Wenn du etwas Bestimmtes suchst oder Fragen zu deinem Konto hast, sag mir einfach Bescheid! 😊`
     ],
     event: [
       `Was für ein wunderschönes Fest heute! Zusammen mit allen Freunden macht das einfach riesig Spaß! 🎉✨`,
@@ -1127,6 +1436,25 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
   const homeState = HomeManager.getState();
   const petNames = (homeState.owned?.pets || []).slice(0, 6);
   const roommateLife = isRoommateNow ? SocialManager.getRoommateLife() : null;
+  const stats = ShopManager.getStats();
+  const debtInfo = BankManager.getDebtInfo();
+  const jailStatus = BankManager.getJailStatus();
+  const economy = {
+    walletCoins: ShopManager.getCoins(),
+    bankBalance: BankManager.getBalance(),
+    debt: debtInfo.debt || 0,
+    debtStoreName: debtInfo.debtStoreName || '',
+    debtStage: debtInfo.debtStage || 0,
+    creditLimit: BankManager.getCreditLimit(),
+    availableCredit: BankManager.getAvailableCredit(),
+    jailStatus,
+    unreadMail: MailboxManager.getUnreadCount ? MailboxManager.getUnreadCount() : 0,
+    level: stats.level || 1,
+    totalMeters: Math.floor(stats.totalMeters || 0),
+    activeTransport: HomeManager.getActiveTransport(),
+    petTransportMode: HomeManager.getPetTransportMode()
+  };
+
   const meta = {
     id,
     name,
@@ -1135,7 +1463,8 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
     hasOwnRoom: HomeManager.hasRoommateRoom(),
     roommateLife,
     petNames,
-    homeState
+    homeState,
+    economy
   };
 
   const rawHistory = npcChatHistories.get(id) || [];
@@ -1181,6 +1510,7 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
     context: {
       scene: sceneContext.scene || 'town',
       shopId: sceneContext.shopId || null,
+      shopName: sceneContext.shopId ? (STORE_LABELS[sceneContext.shopId] || null) : null,
       isRoommate: isRoommateNow,
       hasOwnRoom: meta.hasOwnRoom,
       roommateLife,
@@ -1190,7 +1520,8 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
         energy: homeState.needs?.energy
       },
       playerSick: homeState.health?.playerSick || null,
-      pets: petNames
+      pets: petNames,
+      economy
     }
   });
 

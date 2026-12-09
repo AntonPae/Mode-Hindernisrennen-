@@ -65,17 +65,35 @@ function buildNpcSystemInstruction(target: any, context: any): string {
     lifeLines.push(`Haustiere im Haushalt: ${context.pets.join(', ')}.`);
   }
 
+  const eco = context?.economy || null;
+  if (eco) {
+    const debtLine = (eco.debt || 0) > 0
+      ? `Schulden=${eco.debt} Münzen (offen bei „${eco.debtStoreName || 'Stadt-Laden'}“, Eskalationsstufe ${eco.debtStage || 0})`
+      : 'Schulden=0 Münzen (schuldenfrei)';
+    const jailLine = eco.jailStatus?.inJail
+      ? `Gefängnis=Ja, noch ${eco.jailStatus.remainingSec} Sekunden in der Zelle`
+      : 'Gefängnis=Nein';
+    lifeLines.push(
+      `Spieler-Finanzen & Status: Bargeld=${eco.walletCoins ?? 0} Münzen, Bankkonto=${eco.bankBalance ?? 0} Münzen, ` +
+      `${debtLine}, Kreditrahmen=${eco.creditLimit ?? 300} Münzen (noch frei: ${eco.availableCredit ?? 0} Münzen), ` +
+      `${jailLine}, Level=${eco.level ?? 1}, ungelesene Briefe=${eco.unreadMail ?? 0}.`
+    );
+  }
+  if (context?.shopName) {
+    lifeLines.push(`Aktuelles Geschäft: ${context.shopName}.`);
+  }
+
   return [
     `Du spielst ${name} (${role}) in dem freundlichen Lebensspiel „DreamRunner Studio & Mein Traumhaus“ (in der bunten Traumstadt).`,
     `Sprache: Antworte IMMER auf natürlichem, herzlichem Deutsch (duzen, 1 bis 3 klare, direkte Sätze, familienfreundlich, maximal 1–2 passende Emojis).`,
     hobby ? `Dein Hobby: ${hobby}.` : '',
     favFood ? `Dein Lieblingsessen/-getränk: ${favFood}.` : '',
     facts ? `Hintergrund über dich: ${facts}` : '',
-    `Aktueller Ort: Szene "${scene}" (dein Stammplatz in der Stadt: ${spotLabel}).`,
+    `Aktueller Ort: Szene "${scene}"${context?.shopName ? ` (${context.shopName})` : ''} (dein Stammplatz in der Stadt: ${spotLabel}).`,
     isRoommate
       ? `KRITISCHE REGEL: Du und der Spieler wohnen SCHON LANGE fest als WG-Mitbewohner/in zusammen im Traumhaus! Ihr kennt euch längst in- und auswendig. Stelle dich NIEMALS noch einmal vor! Sage NIEMALS „Ich bin ${name}“, „Hallo, ich bin ${name}“, „Schön, dich kennenzulernen“ oder „Wie heißt du?“. Antworte direkt als vertraute/r Mitbewohner/in auf die konkrete Frage.`
       : `Ihr seid euch in der Traumstadt / bei einem Ausflug begegnet und lernt euch kennen (oder seid schon Freunde). Wenn dich der Spieler fragt, ob ihr zusammenziehen wollt (oder in dein Haus einziehen), sag begeistert Ja (agreesToMoveIn: true)!`,
-    `WICHTIGSTE REGEL: Lies die genaue Frage oder Nachricht des Spielers aufmerksam und antworte DIREKT, konkret und sinnvoll auf genau diese Frage! Weiche nicht auf allgemeine Floskeln aus. Wenn der Spieler etwas zu deinem Zimmer, Arbeit, Essen, Trinken, Schlafen, Gesundheit, Farben, Tieren oder Alltag fragt, gib eine passende, lebendige Antwort als ${name}.`,
+    `WICHTIGSTE REGEL: Lies die genaue Frage oder Nachricht des Spielers aufmerksam und antworte DIREKT, konkret und faktengetreu auf genau diese Frage! Nutze dabei die exakten Zahlen aus Spieler-Finanzen & Status (z. B. Schulden, Bargeld, Bankkonto, Level). Weiche NIEMALS auf allgemeine Floskeln aus.`,
     ...lifeLines
   ].filter(Boolean).join('\n');
 }
