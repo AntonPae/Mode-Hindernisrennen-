@@ -472,7 +472,7 @@ export const PRAKTIKUM_DATA = {
           },
           {
             id: 'stop_parkinglot',
-            x: 5760,
+            x: 6075,
             y: 268,
             icon: '🅿️',
             label: 'Stadt-Parkplatz kontrollieren',
@@ -772,6 +772,80 @@ export const PRAKTIKUM_DATA = {
         ]
       }
     ]
+  },
+
+  kita: {
+    placeLabel: '🧸 Kita-Praktikum',
+    npcShort: 'Frau Becker',
+    npcIcon: '🧸',
+    accent: '#f97316',
+    rewardWallet: 5,
+    rewardBank: 8,
+    focusOptions: [
+      '🍎 Obstteller & Becher',
+      '🧱 Bauklötze & Spielecke',
+      '🚲 Kita-Spaziergang'
+    ],
+    npcAskLine: 'Hallo in der Kita Sonnenschein! Hilf unseren Kleinen drinnen beim Spielen & draußen beim Spaziergang:',
+    npcApprove: 'Wie schön, dass du mithilfst! Obstpause, Spielecke und unser kleiner Kita-Ausflug warten:',
+    steps: [
+      {
+        id: 'kita_snack',
+        location: 'indoor',
+        label: '🍎 Obstteller & Wasserbecher für die Kita vorbereiten',
+        workingText: 'Bereite alle 4 gesunden Kleinigkeiten für die Kinder vor!',
+        doneText: 'Alle Kinder haben Obst & Wasser auf dem Tisch!',
+        miniType: 'click_items',
+        miniPrompt: 'Bereite alles für die Kita-Pause vor:',
+        items: [
+          { id: 'apples', label: '🍎 Apfelspalten schneiden', actionText: 'Frisch auf dem Teller!' },
+          { id: 'bananas', label: '🍌 Bananenstücke verteilen', actionText: 'Lecker!' },
+          { id: 'cups', label: '🥤 Wasserbecher füllen', actionText: 'Becher stehen bereit!' },
+          { id: 'napkins', label: '🧻 Servietten hinlegen', actionText: 'Tisch sauber eingedeckt!' }
+        ]
+      },
+      {
+        id: 'kita_sort',
+        location: 'indoor',
+        label: '🧱 Bauklötze & Bilderbücher in der Spielecke sortieren',
+        workingText: 'Räume jedes Spielzeug in die richtige bunte Kita-Kiste!',
+        doneText: 'Die Spielecke glänzt wieder ordentlich!',
+        miniType: 'match_pairs',
+        miniPrompt: 'Welches Spielzeug gehört in welche Kiste?',
+        pairs: [
+          { item: '🧱 Holz-Bauklötze', options: ['📦 Bau-Kiste', '📚 Bücher-Regal', '🎨 Bastel-Tisch'], answer: '📦 Bau-Kiste' },
+          { item: '📖 Bilderbuch „Kleiner Bär“', options: ['📦 Bau-Kiste', '📚 Bücher-Regal', '🎨 Bastel-Tisch'], answer: '📚 Bücher-Regal' },
+          { item: '🖍️ Bunte Wachsmaler', options: ['📚 Bücher-Regal', '📦 Bau-Kiste', '🎨 Bastel-Tisch'], answer: '🎨 Bastel-Tisch' }
+        ]
+      },
+      {
+        id: 'kita_walk',
+        location: 'town',
+        label: '🚲 Mit Kita-Kindern Spaziergang über die Promenade',
+        workingText: 'Sichere erst die Kita-Tür draußen und mach Halt an der Promenade!',
+        doneText: 'Der Kita-Ausflug war wunderschön und alle sind wohlbehalten zurück!',
+        townStops: [
+          {
+            id: 'stop_kita_gate',
+            x: 5760,
+            y: 268,
+            icon: '🧸',
+            label: 'Kita-Eingang & Warnwesten checken',
+            actionLabel: '🧸 Warnwesten verteilen',
+            doneBubble: 'Alle Kinder tragen leuchtende Westen! 🦺'
+          },
+          {
+            id: 'stop_kita_promenade',
+            x: 4815,
+            y: 414,
+            icon: '🌞',
+            label: 'Kleine Pause auf der Promenade',
+            actionLabel: '🍓 Picknick-Stopp machen',
+            doneBubble: 'Die Kleinen freuen sich über die frische Luft! 🎈'
+          }
+        ]
+      }
+    ]
   }
 };
 
@@ -830,6 +904,7 @@ export const PraktikumManager = {
     if (placeId === 'fire') return { from: 'STATION_FIRE' };
     if (placeId === 'school') return { from: 'COMMUNITY_SCHOOL' };
     if (placeId === 'shelter') return { from: 'COMMUNITY_SHELTER' };
+    if (placeId === 'kita') return { from: 'COMMUNITY_KITA' };
     return { from: 'TOWN' };
   },
 
@@ -842,7 +917,7 @@ export const PraktikumManager = {
     if (placeId === 'police' || placeId === 'fire') {
       return { state: 'STATION', payload: { stationType: placeId, from: 'TOWN' }, label };
     }
-    if (placeId === 'school' || placeId === 'shelter') {
+    if (placeId === 'school' || placeId === 'shelter' || placeId === 'kita') {
       return { state: 'COMMUNITY', payload: { placeType: placeId, from: 'TOWN' }, label };
     }
     return { state: 'TOWN', payload: {}, label };

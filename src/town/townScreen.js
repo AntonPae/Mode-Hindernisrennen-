@@ -18,7 +18,7 @@ import { FestivalManager } from './festivalData.js';
 import { FleamarketManager } from './fleamarketData.js';
 import { PraktikumManager } from './praktikumData.js';
 
-const WORLD_WIDTH = 7460;
+const WORLD_WIDTH = 7780;
 const GARDEN_LEFT_X = 280;
 const GARDEN_RIGHT_X = 560;
 const LEFT_GATE_X = 280;
@@ -35,9 +35,9 @@ const LOWER_WALK_MIN_Y = 400;
 const LOWER_WALK_MAX_Y = 434;
 const GARDEN_PATH_MIN_Y = 286;
 const GARDEN_PATH_MAX_Y = 376;
-const CROSSWALK_XS = [1350, 1665, 1980, 2295, 2452, 2610, 2925, 3240, 3555, 3870, 4185, 4500, 4815, 5130, 5445, 5760, 6075, 6400, 6760, 7120];
+const CROSSWALK_XS = [1350, 1665, 1980, 2295, 2452, 2610, 2925, 3240, 3555, 3870, 4185, 4500, 4815, 5130, 5445, 5760, 6075, 6390, 6720, 7080, 7440];
 const CROSSWALK_HALF_W = 26;
-const TRAFFIC_LIGHT_XS = [1980, 2925, 3555, 4500, 5130, 6400];
+const TRAFFIC_LIGHT_XS = [1980, 2925, 3555, 4500, 5130, 5760, 6720];
 const RESIDENTIAL_NEIGHBORS = [
   {
     id: 'weber',
@@ -277,9 +277,20 @@ export const TOWN_PLACES = [
     desc: 'Wuschel, Mimi, Hoppel & Rex pflegen & mit Leo ein Praktikum absprechen!'
   },
   {
+    id: 'kita',
+    label: '🧸 Kita Sonnenschein',
+    x: 5760,
+    y: 266,
+    targetState: 'COMMUNITY',
+    placeType: 'kita',
+    badge: 'Kinder & Kita',
+    color: '#f97316',
+    desc: 'Bring deine Kinder in die Kita, spiele mit Leni, Benny & Maja oder mach ein Praktikum!'
+  },
+  {
     id: 'parking',
     label: '🅿️ Parkplatz',
-    x: 5760,
+    x: 6075,
     y: 266,
     targetState: 'PARKING_LOT',
     badge: 'Einparken',
@@ -289,7 +300,7 @@ export const TOWN_PLACES = [
   {
     id: 'stadium',
     label: '🏃 Renn-Stadion',
-    x: 6075,
+    x: 6390,
     y: 266,
     targetState: 'BACKGROUND_SELECT',
     badge: 'Rennen starten',
@@ -298,19 +309,19 @@ export const TOWN_PLACES = [
   },
   {
     id: 'climbing_park',
-    label: '🧗 Freizeit- & Kletterpark',
-    x: 6400,
+    label: '🌲 Baum-Kletterpark',
+    x: 6720,
     y: 266,
     targetState: 'LEISURE',
     leisureZone: 'climbing',
-    badge: 'Klettern & Vereine',
+    badge: 'Baum-Klettern & Vereine',
     color: '#f59e0b',
-    desc: 'Große Kletteranlagen, Seilnetz, Boulder-Felsen & Freizeit-Vereine!'
+    desc: 'Große Baum-zu-Baum-Kletteranlage im Wald, Seilrutsche & Freizeitvereine!'
   },
   {
     id: 'waterpark',
     label: '🏊 Schwimmbecken & Sprungbrett',
-    x: 6760,
+    x: 7080,
     y: 266,
     targetState: 'LEISURE',
     leisureZone: 'pool',
@@ -321,7 +332,7 @@ export const TOWN_PLACES = [
   {
     id: 'playground',
     label: '🏰 Hüpfburgen & Spielplatz',
-    x: 7120,
+    x: 7440,
     y: 266,
     targetState: 'LEISURE',
     leisureZone: 'playground',
@@ -447,8 +458,8 @@ export function setupTownScreen(stateManager) {
       }
       const res = await askPersonAI(target, phrase, { scene: 'town' });
       if (!res.ok) {
-        const errMsg = `⚠️ ${target.name} konnte gerade nicht antworten (${res.error})`;
-        setNpcSpeech(target.id, '⚠️ …', 90);
+        const errMsg = `💬 ${target.name} winkt dir freundlich zu.`;
+        setNpcSpeech(target.id, '👋 Schön, dich zu sehen!', 110);
         talkPanel.refresh(errMsg);
         if (statusEl) statusEl.textContent = errMsg;
         return;
@@ -480,7 +491,7 @@ export function setupTownScreen(stateManager) {
       }
       const res = await askPersonAI(target, 'Wollen wir zusammenziehen?', { scene: 'town' });
       if (!res.ok) {
-        const errMsg = `⚠️ ${target.name} konnte gerade nicht antworten (${res.error})`;
+        const errMsg = `💬 ${target.name} überlegt noch – sprich gleich einfach nochmal!`;
         talkPanel.refresh(errMsg);
         if (statusEl) statusEl.textContent = errMsg;
         return;
@@ -1121,8 +1132,8 @@ export function setupTownScreen(stateManager) {
           }
           askPersonAI(person, greetText, { scene: 'town' }).then((res) => {
             if (!res.ok) {
-              talkPanel.selectTarget(person.id, `⚠️ ${person.name} konnte nicht antworten (${res.error})`);
-              if (statusEl) statusEl.textContent = `⚠️ ${person.name}: ${res.error}`;
+              talkPanel.selectTarget(person.id, `💬 ${person.name} lächelt dich freundlich an.`);
+              if (statusEl) statusEl.textContent = `💬 ${person.name} winkt dir zu!`;
               return;
             }
             setNpcSpeech(person.id, res.bubble, 190);
@@ -2340,9 +2351,21 @@ export function setupTownScreen(stateManager) {
       windowItems: ['🐶', '🐱', '🐰']
     });
 
-    // 15. Stadt-Parkplatz (x: 5760)
+    // 15. Kita „Sonnenschein“ (x: 5760)
+    drawShoppingStreetStore({
+      x: 5760,
+      wall: '#fff7ed',
+      trim: '#f97316',
+      awningA: '#fb923c',
+      awningB: '#ffffff',
+      signText: '🧸 KITA SONNENSCHEIN',
+      signColor: '#c2410c',
+      windowItems: ['🧸', '🧱', '🍎']
+    });
+
+    // 16. Stadt-Parkplatz (x: 6075)
     {
-      const px = 5760;
+      const px = 6075;
       const lotW = 248;
       const lotLeft = px - lotW / 2;
       ctx.save();
@@ -2408,44 +2431,44 @@ export function setupTownScreen(stateManager) {
       ctx.restore();
     }
 
-    // 16. Renn-Stadion Arch at end of Street (x: 6075)
+    // 17. Renn-Stadion Arch (x: 6390)
     ctx.save();
     ctx.strokeStyle = '#f43f8e';
     ctx.lineWidth = 14;
     ctx.beginPath();
-    ctx.arc(6075, 222, 86, Math.PI, 0);
+    ctx.arc(6390, 222, 86, Math.PI, 0);
     ctx.stroke();
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.arc(6075, 222, 76, Math.PI, 0);
+    ctx.arc(6390, 222, 76, Math.PI, 0);
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.roundRect(5985, 208, 180, 26, [13]);
+    ctx.roundRect(6300, 208, 180, 26, [13]);
     ctx.fill();
     ctx.font = '800 12px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = '#be185d';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🏃 Renn-Stadion (Start!)', 6075, 221);
+    ctx.fillText('🏃 Renn-Stadion (Start!)', 6390, 221);
     ctx.restore();
 
-    // 17. Freizeit- & Kletterpark (x: 6400)
+    // 18. Baum-zu-Baum-Kletterpark & Freizeitvereine (x: 6720)
     drawShoppingStreetStore({
-      x: 6400,
-      wall: '#fffbeb',
-      trim: '#d97706',
+      x: 6720,
+      wall: '#ecfdf5',
+      trim: '#15803d',
       awningA: '#f59e0b',
       awningB: '#ffffff',
-      signText: '🧗 KLETTER- & FREIZEITPARK',
-      signColor: '#b45309',
-      windowItems: ['🧗', '🕸️', '🎪']
+      signText: '🌲 BAUM-KLETTERPARK',
+      signColor: '#166534',
+      windowItems: ['🌲', '🧗', '🎪']
     });
 
-    // 18. Schwimmbad & Sprungbrett (x: 6760)
+    // 19. Schwimmbad & Sprungbrett (x: 7080)
     drawShoppingStreetStore({
-      x: 6760,
+      x: 7080,
       wall: '#f0f9ff',
       trim: '#0284c7',
       awningA: '#0ea5e9',
@@ -2455,9 +2478,9 @@ export function setupTownScreen(stateManager) {
       windowItems: ['🏊', '🤿', '💦']
     });
 
-    // 19. Hüpfburgen & Kinderspielplatz (x: 7120)
+    // 20. Hüpfburgen & Kinderspielplatz (x: 7440)
     drawShoppingStreetStore({
-      x: 7120,
+      x: 7440,
       wall: '#fdf2f8',
       trim: '#db2777',
       awningA: '#ec4899',
@@ -2772,8 +2795,8 @@ export function setupTownScreen(stateManager) {
     ctx.fillStyle = '#271333';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const zoneLabel = player.x >= 6240
-      ? '🎪 FREIZEIT-BEZIRK · Kletterpark, Schwimmbecken, Hüpfburgen & Vereine!'
+    const zoneLabel = player.x >= 6550
+      ? '🎪 FREIZEIT-BEZIRK · Baum-Kletterpark, Schwimmbecken, Hüpfburgen & Vereine!'
       : player.x >= STREET_START_X
         ? '🛍️ EINKAUFSSTRASSE · Geh in die Geschäfte!'
         : '🏡 WOHNVIERTEL · Weiter rechts ist die Geschäftsstraße!';
@@ -2873,12 +2896,15 @@ export function setupTownScreen(stateManager) {
       } else if (payload && payload.from === 'COMMUNITY_SHELTER') {
         player.x = 5445;
         player.y = 266;
+      } else if (payload && payload.from === 'COMMUNITY_KITA') {
+        player.x = 5760;
+        player.y = 266;
       } else if (payload && payload.from === 'FLEAMARKET') {
         player.x = 2452;
         player.y = 408;
       } else if (payload && payload.from === 'LEISURE') {
         const z = payload.leisureZone;
-        player.x = z === 'pool' ? 6760 : z === 'playground' ? 7120 : 6400;
+        player.x = z === 'pool' ? 7080 : z === 'playground' ? 7440 : 6720;
         player.y = 266;
       } else if (payload && payload.from === 'EDITOR') {
         player.x = 1980;

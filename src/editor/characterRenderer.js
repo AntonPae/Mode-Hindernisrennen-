@@ -176,6 +176,31 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
     torsoBounce = Math.abs(Math.cos(f * 0.24)) * 2.5 * scaleY;
     leanAngle = 0.08;
     headTilt = -0.14;
+  } else if (pose === 'balance') {
+    const sw = Math.sin(f * 0.16);
+    const st = Math.sin(f * 0.2);
+    frontThigh = st * 0.28;
+    frontKnee = 0.14;
+    backThigh = -st * 0.28;
+    backKnee = 0.14;
+    frontUpperArm = -1.35 + sw * 0.18;
+    frontElbow = -0.15;
+    backUpperArm = -1.65 - sw * 0.18;
+    backElbow = -0.15;
+    torsoBounce = Math.abs(st) * 1.4;
+    leanAngle = sw * 0.06;
+    headTilt = 0.04;
+  } else if (pose === 'zipline') {
+    frontUpperArm = -2.82;
+    frontElbow = -0.22;
+    backUpperArm = -2.68;
+    backElbow = -0.26;
+    frontThigh = -0.58;
+    frontKnee = 0.85;
+    backThigh = -0.44;
+    backKnee = 0.78;
+    leanAngle = -0.16;
+    headTilt = 0.05;
   } else if (pose === 'swim') {
     const sw = f * 0.22;
     const kick = Math.sin(f * 0.36);

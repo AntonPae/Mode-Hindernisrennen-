@@ -12,11 +12,11 @@ const LEISURE_STORAGE_KEY = 'runner_leisure_state_v1';
 const ZONE_META = {
   climbing: {
     id: 'climbing',
-    title: '🧗 Freizeit- & Kletterpark Traumstadt',
-    subtitle: 'Klettere auf den Boulder-Felsen, übers Seilnetz und hoch zum Gipfel-Turm mit Glocke!',
-    statusDefault: 'Lauf zu einer Kletteranlage und drück ▲ Hoch oder klick direkt auf die Wand zum Klettern!',
-    actionLabel: '🧗 Klettern',
-    accent: '#f59e0b'
+    title: '🌲 Baum-zu-Baum Kletteranlage & Hochseilgarten',
+    subtitle: 'Klettere hoch in die Baumkronen, balanciere über Seilbrücken von Baum zu Baum & sause die Seilrutsche hinab!',
+    statusDefault: 'Lauf zu Baum 1 (links) und drück ▲ Hoch – oder tippe oben auf eine Baum-Plattform oder Seilbrücke!',
+    actionLabel: '🪜 Baum hoch / Weiter',
+    accent: '#16a34a'
   },
   pool: {
     id: 'pool',
@@ -36,66 +36,43 @@ const ZONE_META = {
   },
   club: {
     id: 'club',
-    title: '🎪 Freizeit-Organisationen & Jugendclub',
-    subtitle: 'Tritt Traumstadt-Vereinen bei, meistere Spaß-Aufgaben & hol dir Vereins-Abzeichen und Münzen!',
-    statusDefault: 'Tritt rechts einer Freizeit-Organisation bei & sprich mit Hannah, Lukas und Ben!',
-    actionLabel: '💬 Mit Team sprechen',
+    title: '🎪 Freizeitvereine & Vereinsheim Traumstadt',
+    subtitle: 'Tritt Traumstadt-Freizeitvereinen bei, starte Vereins-Treffen & hol dir Vereins-Abzeichen und Münzen!',
+    statusDefault: 'Tritt rechts einem Freizeitverein bei, starte ein Vereins-Treffen & sprich mit dem Team!',
+    actionLabel: '🎉 Vereins-Treffen',
     accent: '#8b5cf6'
   }
 };
 
-const CLIMB_WALLS = [
-  {
-    id: 'boulder',
-    label: '🪨 Boulder-Felsen',
-    x: 225,
-    width: 112,
-    height: 148,
-    colorA: '#fb923c',
-    colorB: '#ea580c',
-    reward: 2,
-    badge: 'Boulder-Einsteiger'
-  },
-  {
-    id: 'net',
-    label: '🕸️ Seilnetz-Parcours',
-    x: 455,
-    width: 118,
-    height: 185,
-    colorA: '#10b981',
-    colorB: '#047857',
-    reward: 3,
-    badge: 'Netz-Kletterer'
-  },
-  {
-    id: 'tower',
-    label: '🏔️ Gipfel-Kletterturm',
-    x: 695,
-    width: 118,
-    height: 235,
-    colorA: '#8b5cf6',
-    colorB: '#6d28d9',
-    reward: 4,
-    badge: 'Gipfel-Stürmer'
-  }
+const TREETOP_TREES = [
+  { id: 'tree1', idx: 0, label: '🌲 Start-Baum 1', x: 145, platY: 222, canopyR: 60, trunkW: 26, bark: '#78350f', leafA: '#15803d', leafB: '#22c55e' },
+  { id: 'tree2', idx: 1, label: '🌳 Eiche 2', x: 345, platY: 184, canopyR: 66, trunkW: 28, bark: '#6b2f0e', leafA: '#166534', leafB: '#4ade80' },
+  { id: 'tree3', idx: 2, label: '🌲 Riesen-Tanne 3', x: 555, platY: 156, canopyR: 72, trunkW: 30, bark: '#5c280b', leafA: '#14532d', leafB: '#10b981' },
+  { id: 'tree4', idx: 3, label: '🏆 Gipfel-Baum 4', x: 760, platY: 192, canopyR: 66, trunkW: 28, bark: '#78350f', leafA: '#15803d', leafB: '#34d399' }
+];
+
+const TREE_BRIDGES = [
+  { id: 'bridge_1_2', fromIdx: 0, toIdx: 1, style: 'planks', label: '🌉 Hängebrücke 1 → 2', sag: 16 },
+  { id: 'bridge_2_3', fromIdx: 1, toIdx: 2, style: 'net', label: '🕸️ Kletternetz 2 → 3', sag: 14 },
+  { id: 'bridge_3_4', fromIdx: 2, toIdx: 3, style: 'rope', label: '🤸 Hochseil 3 → 4', sag: 18 }
 ];
 
 const LEISURE_ORGS = [
   {
     id: 'climb_club',
-    name: 'Alpin- & Kletterverein Traumstadt',
-    icon: '🧗',
+    name: 'Baumkletter- & Hochseilverein „Wipfelstürmer“',
+    icon: '🌲',
     leader: 'Coach Lukas',
     zone: 'climbing',
-    accent: '#f59e0b',
-    desc: 'Gemeinsam Kletterwände & Hochseil-Türme bezwingen.',
-    goalText: 'Erklimme mindestens 1 Kletteranlage bis zur Gipfel-Glocke.',
+    accent: '#16a34a',
+    desc: 'Große Baum-zu-Baum-Klettertouren, Hängebrücken & Seilrutsche.',
+    goalText: 'Klettere von Baum zu Baum bis zu Gipfel-Baum 4 oder nimm die Seilrutsche.',
     reward: 4,
-    checkReady: (st) => Object.keys(st.climbedWalls || {}).length >= 1
+    checkReady: (st) => Boolean(st.climbedWalls?.treetop_summit || st.climbedWalls?.zipline)
   },
   {
     id: 'swim_club',
-    name: 'Schwimmclub „Blaue Welle“',
+    name: 'Schwimmverein „Blaue Welle“',
     icon: '🏊',
     leader: 'Bademeister Ben',
     zone: 'pool',
@@ -107,15 +84,27 @@ const LEISURE_ORGS = [
   },
   {
     id: 'family_club',
-    name: 'Kinder- & Familien-Freizeitbund „Sonnenschein“',
+    name: 'Kinder- & Familien-Freizeitverein „Sonnenschein“',
     icon: '🏰',
     leader: 'Leiterin Hannah',
     zone: 'playground',
     accent: '#ec4899',
-    desc: 'Hüpfburgen-Spaß, sichere Spielplätze & Kinderfeste.',
-    goalText: 'Hüpfe auf der Hüpfburg & probiere ein Spielgerät (Schaukel/Rutsche).',
+    desc: 'Hüpfburgen-Spaß, Spielplätze, Kita-Ausflüge & Kinderfeste.',
+    goalText: 'Hüpfe auf der Hüpfburg & probiere Schaukel oder Rutsche.',
     reward: 4,
     checkReady: (st) => Boolean(st.bouncedCastle && st.playedPlayground)
+  },
+  {
+    id: 'allround_club',
+    name: 'Freizeitverein „Traumstadt Aktiv“',
+    icon: '🎪',
+    leader: 'Leiterin Hannah',
+    zone: 'club',
+    accent: '#8b5cf6',
+    desc: 'Gemeinsame Vereins-Treffen, Sportabzeichen & Nachbarschaftsfeste.',
+    goalText: 'Starte ein gemeinsames Vereins-Treffen im Vereinsheim!',
+    reward: 4,
+    checkReady: (st) => Boolean(st.clubMeetDone)
   }
 ];
 
@@ -239,6 +228,7 @@ function loadLeisureState() {
         swamPool: Boolean(raw.swamPool),
         bouncedCastle: Boolean(raw.bouncedCastle),
         playedPlayground: Boolean(raw.playedPlayground),
+        clubMeetDone: Boolean(raw.clubMeetDone),
         diveCount: Number(raw.diveCount || 0)
       };
     }
@@ -253,6 +243,7 @@ function loadLeisureState() {
     swamPool: false,
     bouncedCastle: false,
     playedPlayground: false,
+    clubMeetDone: false,
     diveCount: 0
   };
 }
@@ -303,7 +294,17 @@ export function setupLeisureScreen(stateManager) {
   let toastTimer = null;
 
   // Interactive runtime activity state
-  let climbState = { active: false, wallId: null, progress: 0, summitCelebrated: false };
+  // treeClimb: mode = 'ground' | 'trunk' | 'canopy' | 'zipline'
+  let treeClimb = {
+    mode: 'ground',
+    trunkTreeIdx: 0,
+    trunkProgress: 0,
+    canopyX: 145,
+    autoTargetX: null,
+    summitCelebrated: false,
+    ziplineT: 0
+  };
+  let clubMeetTimer = 0;
   let poolActivity = {
     mode: 'deck', // 'deck' | 'ladder' | 'board' | 'diving' | 'swimming'
     boardHeight: '3m', // '1m' | '3m'
@@ -451,7 +452,15 @@ export function setupLeisureScreen(stateManager) {
   });
 
   function resetZoneActivities() {
-    climbState = { active: false, wallId: null, progress: 0, summitCelebrated: false };
+    treeClimb = {
+      mode: 'ground',
+      trunkTreeIdx: 0,
+      trunkProgress: 0,
+      canopyX: 145,
+      autoTargetX: null,
+      summitCelebrated: false,
+      ziplineT: 0
+    };
     poolActivity = {
       mode: 'deck',
       boardHeight: poolActivity.boardHeight || '3m',
@@ -476,7 +485,7 @@ export function setupLeisureScreen(stateManager) {
     player.poseTimer = 0;
 
     if (activeZone === 'climbing') {
-      player.x = 140;
+      player.x = 110;
       player.y = 374;
     } else if (activeZone === 'pool') {
       player.x = 100;
@@ -511,56 +520,158 @@ export function setupLeisureScreen(stateManager) {
     talkPanel.refresh();
   }
 
-  function celebrateClimbSummit(wall) {
-    if (climbState.summitCelebrated) return;
-    climbState.summitCelebrated = true;
-    const firstTime = !leisureState.climbedWalls[wall.id];
-    leisureState.climbedWalls[wall.id] = true;
+  function getCanopyYForX(cx) {
+    const t1 = TREETOP_TREES[0];
+    const t4 = TREETOP_TREES[3];
+    if (cx <= t1.x) return t1.platY;
+    if (cx >= t4.x) return t4.platY;
+
+    for (const br of TREE_BRIDGES) {
+      const a = TREETOP_TREES[br.fromIdx];
+      const b = TREETOP_TREES[br.toIdx];
+      if (cx >= a.x && cx <= b.x) {
+        const t = (cx - a.x) / (b.x - a.x);
+        const linearY = a.platY + (b.platY - a.platY) * t;
+        const sagOffset = Math.sin(t * Math.PI) * br.sag;
+        return linearY + sagOffset;
+      }
+    }
+    return t1.platY;
+  }
+
+  function isOnBridgeSection(cx) {
+    return TREETOP_TREES.every((tree) => Math.abs(cx - tree.x) > 22);
+  }
+
+  function celebrateTreetopCourse() {
+    if (treeClimb.summitCelebrated) return;
+    treeClimb.summitCelebrated = true;
+    const firstTime = !leisureState.climbedWalls.treetop_summit;
+    leisureState.climbedWalls.treetop_summit = true;
     saveLeisureState(leisureState);
 
-    spawnFX('#fbbf24', wall.x, 374 - wall.height - 18, 18, 3.8, -3.2);
-    spawnFX('#ec4899', wall.x, 374 - wall.height - 10, 12, 3.2, -2.5);
-    player.speechText = '🔔 Gipfel geschafft!!';
-    player.speechTimer = 140;
+    const t4 = TREETOP_TREES[3];
+    spawnFX('#fbbf24', t4.x, t4.platY - 46, 20, 4.0, -3.4);
+    spawnFX('#22c55e', t4.x, t4.platY - 34, 14, 3.2, -2.5);
+    player.speechText = '🔔 Alle 4 Bäume geschafft!!';
+    player.speechTimer = 145;
 
     if (firstTime) {
-      BankManager.depositEarned(wall.reward, `🧗 ${wall.label}`);
+      BankManager.depositEarned(5, '🌲 Baum-zu-Baum Hochseilgarten');
       ShopManager.recordProgress(0, 2);
       window.dispatchEvent(new CustomEvent('runner:coins-updated'));
-      showToast(`🔔 Gipfel-Glocke an ${wall.label} geläutet! +${wall.reward} 🪙 aufs Bankkonto!`, 'success');
+      showToast('🔔 Großartig! Du hast den Baum-zu-Baum-Hochseilgarten bezwungen! +5 🪙 aufs Bankkonto!', 'success');
     } else {
       ShopManager.recordProgress(0, 1);
-      showToast(`🔔 Super geklettert an ${wall.label}! (+XP)`, 'success');
+      showToast('🔔 Super von Baum zu Baum balanciert! Jetzt ab auf die Seilrutsche!', 'success');
     }
-    setNpcSpeech('coach_lukas', 'Stark geklettert! 🔔💪', 170);
-    if (statusEl) statusEl.textContent = `🔔 Gipfel von ${wall.label} erreicht! Drück ▼ Runter zum Absteigen.`;
+    setNpcSpeech('coach_lukas', 'Mega Hochseil-Lauf! 🌲🔔', 175);
+    if (statusEl) statusEl.textContent = '🔔 Gipfel-Baum 4 erreicht! Klick auf „⚡ Seilrutsche runter“ oder lauf weiter rechts!';
     renderOrgsBox();
+    renderQuickActions();
     updateHeaderStats();
   }
 
-  function startClimbingWall(wall) {
+  function startTreeTrunkClimb(treeIdx = 0) {
     if (activeZone !== 'climbing') switchZone('climbing');
+    const tree = TREETOP_TREES[treeIdx] || TREETOP_TREES[0];
     player.waypoints = [];
-    const walkToWall = () => {
-      climbState = {
-        active: true,
-        wallId: wall.id,
-        progress: 0.14,
-        summitCelebrated: false
-      };
-      player.x = wall.x;
+    const beginClimb = () => {
+      treeClimb.mode = 'trunk';
+      treeClimb.trunkTreeIdx = tree.idx;
+      treeClimb.trunkProgress = 0.14;
+      treeClimb.autoTargetX = null;
+      player.x = tree.x;
       player.facing = 1;
       player.pose = 'climb';
-      if (statusEl) statusEl.textContent = `🧗 Du kletterst an „${wall.label}“! Halte ▲ Hoch oder tippe auf „Weiter hoch klettern“!`;
+      if (statusEl) {
+        statusEl.textContent = `🪜 Du kletterst auf ${tree.label}! Halte ▲ Hoch bis zur Baum-Plattform!`;
+      }
+      renderQuickActions();
     };
-    if (Math.abs(player.x - wall.x) > 36 || climbState.active) {
-      climbState.active = false;
-      player.y = 374;
-      player.waypoints = [{ x: wall.x, y: 374 }];
-      player.pendingCallback = walkToWall;
-    } else {
-      walkToWall();
+    if (treeClimb.mode === 'canopy' || treeClimb.mode === 'zipline') {
+      return;
     }
+    if (Math.abs(player.x - tree.x) > 36 || treeClimb.mode === 'trunk') {
+      treeClimb.mode = 'ground';
+      player.y = 374;
+      player.waypoints = [{ x: tree.x, y: 374 }];
+      player.pendingCallback = beginClimb;
+    } else {
+      beginClimb();
+    }
+  }
+
+  function climbFullTreeToTreeCourse(targetTreeIdx = 3) {
+    if (activeZone !== 'climbing') switchZone('climbing');
+    const targetTree = TREETOP_TREES[targetTreeIdx] || TREETOP_TREES[3];
+    if (treeClimb.mode === 'ground') {
+      startTreeTrunkClimb(0);
+      treeClimb.autoTargetX = targetTree.x;
+      return;
+    }
+    if (treeClimb.mode === 'trunk') {
+      const startTree = TREETOP_TREES[treeClimb.trunkTreeIdx] || TREETOP_TREES[0];
+      treeClimb.mode = 'canopy';
+      treeClimb.canopyX = startTree.x;
+      treeClimb.autoTargetX = targetTree.x;
+      renderQuickActions();
+      return;
+    }
+    if (treeClimb.mode === 'canopy') {
+      treeClimb.autoTargetX = targetTree.x;
+      if (statusEl) {
+        statusEl.textContent = `🌉 Du balancierst hoch oben von Baum zu Baum bis zu ${targetTree.label}!`;
+      }
+    }
+  }
+
+  function startZiplineRide() {
+    if (activeZone !== 'climbing') switchZone('climbing');
+    if (treeClimb.mode === 'ground') {
+      climbFullTreeToTreeCourse(3);
+      showToast('🪜 Erst geht’s hoch in die Bäume zur Seilrutsche!', 'info');
+      return;
+    }
+    treeClimb.mode = 'zipline';
+    treeClimb.ziplineT = 0;
+    treeClimb.autoTargetX = null;
+    player.facing = -1;
+    player.pose = 'zipline';
+    player.speechText = 'Huiiiii! Baum-Seilrutsche! ⚡🌲';
+    player.speechTimer = 120;
+    if (statusEl) statusEl.textContent = '⚡ Du saust an der langen Seilrutsche von Baum 4 zurück zur Wiese!';
+    renderQuickActions();
+  }
+
+  function triggerClubMeeting() {
+    if (activeZone !== 'club') switchZone('club');
+    clubMeetTimer = 150;
+    const firstMeet = !leisureState.clubMeetDone;
+    leisureState.clubMeetDone = true;
+    saveLeisureState(leisureState);
+
+    player.pose = 'talk';
+    player.poseTimer = 50;
+    player.speechText = 'Schön, dass unser Freizeitverein heute zusammenkommt! 🎪🎉';
+    player.speechTimer = 150;
+    setNpcSpeech('leader_hannah', 'Willkommen beim Vereins-Treff! 🎪❤️', 170);
+    setNpcSpeech('coach_lukas', 'Nächste Tour: Baum-Hochseilgarten! 🌲', 170);
+    setNpcSpeech('lifeguard_ben', 'Danach ins Schwimmbecken! 🏊', 170);
+    spawnFX('#8b5cf6', 430, 260, 16, 3.8, -2.5);
+    spawnFX('#fbbf24', 320, 280, 12, 3.4, -2.4);
+
+    if (firstMeet) {
+      BankManager.depositEarned(3, '🎪 Freizeitvereins-Treffen');
+      ShopManager.recordProgress(0, 2);
+      window.dispatchEvent(new CustomEvent('runner:coins-updated'));
+      showToast('🎉 Tolles Vereins-Treffen in Traumstadt! +3 🪙 fürs Bankkonto!', 'success');
+    } else {
+      ShopManager.recordProgress(0, 1);
+      showToast('🎉 Ihr plant gemeinsam den nächsten Vereins-Ausflug! (+XP)', 'success');
+    }
+    renderOrgsBox();
+    updateHeaderStats();
   }
 
   function startDivingBoardSequence(heightMode = null) {
@@ -688,29 +799,44 @@ export function setupLeisureScreen(stateManager) {
     quickActionsEl.innerHTML = '';
 
     if (activeZone === 'climbing') {
-      CLIMB_WALLS.forEach((wall) => {
-        const done = Boolean(leisureState.climbedWalls[wall.id]);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `btn btn-small ${done ? 'btn-home' : 'btn-primary'}`;
-        btn.textContent = `${wall.label} ${done ? '✓' : `(+${wall.reward} 🪙)`}`;
-        btn.addEventListener('click', () => startClimbingWall(wall));
-        quickActionsEl.appendChild(btn);
-      });
-      if (climbState.active) {
-        const upBtn = document.createElement('button');
-        upBtn.type = 'button';
-        upBtn.className = 'btn btn-small btn-earn';
-        upBtn.textContent = '🧗 Weiter hoch klettern';
-        upBtn.addEventListener('click', () => {
-          const wall = CLIMB_WALLS.find((w) => w.id === climbState.wallId);
-          if (!wall) return;
-          climbState.progress = Math.min(1, climbState.progress + 0.24);
-          player.y = 374 - climbState.progress * wall.height;
-          player.pose = 'climb';
-          if (climbState.progress >= 0.96) celebrateClimbSummit(wall);
+      const climbBtn = document.createElement('button');
+      climbBtn.type = 'button';
+      climbBtn.className = 'btn btn-small btn-primary';
+      climbBtn.textContent = treeClimb.mode === 'canopy'
+        ? '🔔 Bis Gipfel-Baum 4 balancieren'
+        : '🪜 Baum 1 hoch & von Baum zu Baum!';
+      climbBtn.addEventListener('click', () => climbFullTreeToTreeCourse(3));
+      quickActionsEl.appendChild(climbBtn);
+
+      if (treeClimb.mode === 'canopy') {
+        const zipBtn = document.createElement('button');
+        zipBtn.type = 'button';
+        zipBtn.className = 'btn btn-small btn-earn';
+        zipBtn.textContent = '⚡ Über Seilrutsche runter sausen!';
+        zipBtn.addEventListener('click', startZiplineRide);
+        quickActionsEl.appendChild(zipBtn);
+
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button';
+        downBtn.className = 'btn btn-small btn-secondary';
+        downBtn.textContent = '⬇️ Über Baumleiter absteigen';
+        downBtn.addEventListener('click', () => {
+          treeClimb.mode = 'ground';
+          treeClimb.autoTargetX = null;
+          player.y = 374;
+          player.pose = 'idle';
+          renderQuickActions();
         });
-        quickActionsEl.appendChild(upBtn);
+        quickActionsEl.appendChild(downBtn);
+      } else if (treeClimb.mode === 'ground') {
+        TREETOP_TREES.slice(0, 3).forEach((t) => {
+          const tb = document.createElement('button');
+          tb.type = 'button';
+          tb.className = 'btn btn-small btn-home';
+          tb.textContent = t.label;
+          tb.addEventListener('click', () => startTreeTrunkClimb(t.idx));
+          quickActionsEl.appendChild(tb);
+        });
       }
     } else if (activeZone === 'pool') {
       const dive1Btn = document.createElement('button');
@@ -755,10 +881,17 @@ export function setupLeisureScreen(stateManager) {
       slideBtn.addEventListener('click', () => enterPlaygroundActivity('slide'));
       quickActionsEl.appendChild(slideBtn);
     } else {
+      const meetBtn = document.createElement('button');
+      meetBtn.type = 'button';
+      meetBtn.className = 'btn btn-small btn-earn';
+      meetBtn.textContent = '🎉 Vereins-Treffen starten (+3 🪙)';
+      meetBtn.addEventListener('click', triggerClubMeeting);
+      quickActionsEl.appendChild(meetBtn);
+
       const infoBtn = document.createElement('button');
       infoBtn.type = 'button';
       infoBtn.className = 'btn btn-small btn-primary';
-      infoBtn.textContent = '🧗 Gleich zum Kletterpark';
+      infoBtn.textContent = '🌲 Zum Baum-Hochseilgarten';
       infoBtn.addEventListener('click', () => switchZone('climbing'));
       quickActionsEl.appendChild(infoBtn);
     }
@@ -870,39 +1003,129 @@ export function setupLeisureScreen(stateManager) {
       player.pendingCallback = null;
     }
 
+    if (clubMeetTimer > 0) clubMeetTimer--;
+
     // Zone-specific physics & animations
     if (activeZone === 'climbing') {
-      if (climbState.active) {
-        const wall = CLIMB_WALLS.find((w) => w.id === climbState.wallId);
-        if (wall) {
-          if (moveUp) {
-            climbState.progress = Math.min(1, climbState.progress + 0.018);
-            player.pose = 'climb';
-            if (climbState.progress >= 0.96) celebrateClimbSummit(wall);
-          } else if (moveDown) {
-            climbState.progress = Math.max(0, climbState.progress - 0.022);
-            player.pose = 'climb';
-            if (climbState.progress <= 0.02) {
-              climbState.active = false;
-              player.y = 374;
-              player.pose = 'idle';
-              renderQuickActions();
-            }
-          } else if (moveLeft || moveRight) {
-            climbState.active = false;
+      if (treeClimb.mode === 'trunk') {
+        const tree = TREETOP_TREES[treeClimb.trunkTreeIdx] || TREETOP_TREES[0];
+        if (treeClimb.autoTargetX !== null) {
+          treeClimb.trunkProgress = Math.min(1, treeClimb.trunkProgress + 0.032);
+          player.pose = 'climb';
+        } else if (moveUp) {
+          treeClimb.trunkProgress = Math.min(1, treeClimb.trunkProgress + 0.022);
+          player.pose = 'climb';
+        } else if (moveDown) {
+          treeClimb.trunkProgress = Math.max(0, treeClimb.trunkProgress - 0.025);
+          player.pose = 'climb';
+          if (treeClimb.trunkProgress <= 0.02) {
+            treeClimb.mode = 'ground';
             player.y = 374;
+            player.pose = 'idle';
             renderQuickActions();
           }
-          if (climbState.active) {
-            player.x = wall.x;
-            player.y = 374 - climbState.progress * wall.height;
+        }
+        if (treeClimb.mode === 'trunk') {
+          player.x = tree.x;
+          player.y = 374 - treeClimb.trunkProgress * (374 - tree.platY);
+          if (treeClimb.trunkProgress >= 0.98) {
+            treeClimb.mode = 'canopy';
+            treeClimb.canopyX = tree.x;
+            player.x = tree.x;
+            player.y = tree.platY;
+            player.pose = 'idle';
+            if (statusEl) {
+              statusEl.textContent = `🌲 Oben auf ${tree.label}! Mit ▶ / ◀ balancierst du über die Seilbrücken von Baum zu Baum!`;
+            }
+            renderQuickActions();
           }
         }
-      } else if (moveUp) {
-        const nearWall = CLIMB_WALLS.find((w) => Math.abs(player.x - w.x) <= 52);
-        if (nearWall) {
-          startClimbingWall(nearWall);
+      } else if (treeClimb.mode === 'canopy') {
+        if (moveLeft || moveRight) {
+          treeClimb.autoTargetX = null;
+        }
+        let vx = 0;
+        if (moveLeft) {
+          vx = -3.4;
+          player.facing = -1;
+        } else if (moveRight) {
+          vx = 3.4;
+          player.facing = 1;
+        } else if (treeClimb.autoTargetX !== null) {
+          const dx = treeClimb.autoTargetX - treeClimb.canopyX;
+          if (Math.abs(dx) <= 4) {
+            treeClimb.canopyX = treeClimb.autoTargetX;
+            treeClimb.autoTargetX = null;
+          } else {
+            vx = dx > 0 ? 3.2 : -3.2;
+            player.facing = dx > 0 ? 1 : -1;
+          }
+        }
+
+        if (vx !== 0) {
+          treeClimb.canopyX = Math.max(TREETOP_TREES[0].x - 16, Math.min(TREETOP_TREES[3].x + 16, treeClimb.canopyX + vx));
+          player.x = treeClimb.canopyX;
+          player.y = getCanopyYForX(treeClimb.canopyX);
+          player.pose = isOnBridgeSection(treeClimb.canopyX) ? 'balance' : 'walk';
+        } else {
+          player.x = treeClimb.canopyX;
+          player.y = getCanopyYForX(treeClimb.canopyX);
+          player.pose = isOnBridgeSection(treeClimb.canopyX) ? 'balance' : 'idle';
+        }
+
+        // Reaching Baum 4 summit bell!
+        if (Math.abs(treeClimb.canopyX - TREETOP_TREES[3].x) <= 22) {
+          celebrateTreetopCourse();
+        }
+
+        // Pressing Down at any tree trunk climbs back down its ladder!
+        if (moveDown) {
+          const nearestTree = TREETOP_TREES.find((t) => Math.abs(treeClimb.canopyX - t.x) <= 28);
+          if (nearestTree) {
+            treeClimb.mode = 'trunk';
+            treeClimb.trunkTreeIdx = nearestTree.idx;
+            treeClimb.trunkProgress = 0.92;
+            treeClimb.autoTargetX = null;
+            player.pose = 'climb';
+            renderQuickActions();
+          }
+        }
+      } else if (treeClimb.mode === 'zipline') {
+        treeClimb.ziplineT += 0.022;
+        const t = Math.min(1, treeClimb.ziplineT);
+        const startX = TREETOP_TREES[3].x;
+        const startY = TREETOP_TREES[3].platY + 26;
+        const endX = 215;
+        const endY = 374;
+        player.x = startX + (endX - startX) * t;
+        player.y = startY + (endY - startY) * t;
+        player.facing = -1;
+        player.pose = 'zipline';
+        if (animFrame % 5 === 0) {
+          spawnFX('#fde047', player.x, player.y - 78, 2, 1.4, -0.5);
+        }
+        if (t >= 1) {
+          treeClimb.mode = 'ground';
+          player.x = endX;
+          player.y = 374;
+          player.pose = 'idle';
+          if (!leisureState.climbedWalls.zipline) {
+            leisureState.climbedWalls.zipline = true;
+            saveLeisureState(leisureState);
+            BankManager.depositEarned(3, '⚡ Baum-Seilrutsche');
+            window.dispatchEvent(new CustomEvent('runner:coins-updated'));
+            showToast('⚡ Juhu! Lange Baum-Seilrutsche gemeistert! +3 🪙 aufs Bankkonto!', 'success');
+          } else {
+            showToast('⚡ Sichere Landung nach der Baum-Seilrutsche!', 'success');
+          }
+          renderOrgsBox();
           renderQuickActions();
+          updateHeaderStats();
+        }
+      } else if (moveUp) {
+        const nearTree = TREETOP_TREES.find((t) => Math.abs(player.x - t.x) <= 44);
+        if (nearTree) {
+          startTreeTrunkClimb(nearTree.idx);
         }
       }
     } else if (activeZone === 'pool') {
@@ -1027,7 +1250,7 @@ export function setupLeisureScreen(stateManager) {
 
     // Standard walking movement when not locked inside an apparatus
     const lockedInApparatus =
-      (activeZone === 'climbing' && climbState.active) ||
+      (activeZone === 'climbing' && treeClimb.mode !== 'ground') ||
       (activeZone === 'pool' && poolActivity.mode !== 'deck') ||
       (activeZone === 'playground' && playgroundActivity.mode !== 'walk');
 
@@ -1123,114 +1346,188 @@ export function setupLeisureScreen(stateManager) {
   }
 
   function drawClimbingZone(w, h) {
-    // Distant rotating Ferris wheel
+    // Soft forest hillside in distance
     ctx.save();
-    const fx = 115;
-    const fy = 175;
-    const fr = 72;
-    ctx.strokeStyle = 'rgba(236, 72, 153, 0.35)';
-    ctx.lineWidth = 4;
+    ctx.fillStyle = '#86efac';
     ctx.beginPath();
-    ctx.arc(fx, fy, fr, 0, Math.PI * 2);
-    ctx.stroke();
-    for (let i = 0; i < 8; i++) {
-      const ang = animFrame * 0.012 + (i * Math.PI) / 4;
-      const gx = fx + Math.cos(ang) * fr;
-      const gy = fy + Math.sin(ang) * fr;
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(fx, fy);
-      ctx.lineTo(gx, gy);
-      ctx.stroke();
-      ctx.fillStyle = ['#f43f5e', '#fbbf24', '#38bdf8', '#10b981'][i % 4];
-      ctx.beginPath();
-      ctx.roundRect(gx - 7, gy - 4, 14, 10, [4]);
-      ctx.fill();
-    }
+    ctx.moveTo(0, 326);
+    ctx.quadraticCurveTo(220, 278, 460, 314);
+    ctx.quadraticCurveTo(670, 270, w, 318);
+    ctx.lineTo(w, 340);
+    ctx.lineTo(0, 340);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
 
-    // Lush lawn & boardwalk floor
+    // Lush lawn & forest trail floor
     ctx.fillStyle = '#4ade80';
     ctx.fillRect(0, 325, w, h - 325);
     ctx.fillStyle = '#fef3c7';
-    ctx.fillRect(0, 355, w, 65);
+    ctx.fillRect(0, 358, w, 58);
     ctx.fillStyle = '#d97706';
-    ctx.fillRect(0, 353, w, 4);
-    ctx.fillRect(0, 418, w, 4);
+    ctx.fillRect(0, 356, w, 4);
+    ctx.fillRect(0, 414, w, 4);
 
-    // 3 Interactive Kletteranlagen
-    CLIMB_WALLS.forEach((wall) => {
-      const topY = 374 - wall.height;
-      const climbed = Boolean(leisureState.climbedWalls[wall.id]);
+    // 1. Tall Forest Tree Trunks & Climbing Ladders
+    TREETOP_TREES.forEach((tree) => {
+      ctx.save();
+      // Roots & Trunk
+      ctx.fillStyle = tree.bark;
+      ctx.beginPath();
+      ctx.roundRect(tree.x - tree.trunkW / 2, tree.platY - 12, tree.trunkW, 378 - tree.platY + 12, [6]);
+      ctx.fill();
+      // Bark texture stripes
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(tree.x - 4, tree.platY + 12);
+      ctx.lineTo(tree.x - 5, 366);
+      ctx.moveTo(tree.x + 5, tree.platY + 24);
+      ctx.lineTo(tree.x + 4, 368);
+      ctx.stroke();
+
+      // Climbing Rungs / Rope Ladder up the trunk!
+      ctx.fillStyle = '#fbbf24';
+      for (let ry = tree.platY + 14; ry <= 356; ry += 20) {
+        ctx.beginPath();
+        ctx.roundRect(tree.x - 13, ry, 26, 5, [2]);
+        ctx.fill();
+      }
+
+      // Lush Multi-Circle Forest Canopy behind platform
+      ctx.fillStyle = tree.leafA;
+      ctx.beginPath();
+      ctx.arc(tree.x - tree.canopyR * 0.45, tree.platY - 38, tree.canopyR * 0.62, 0, Math.PI * 2);
+      ctx.arc(tree.x + tree.canopyR * 0.45, tree.platY - 38, tree.canopyR * 0.62, 0, Math.PI * 2);
+      ctx.arc(tree.x, tree.platY - 62, tree.canopyR * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = tree.leafB;
+      ctx.beginPath();
+      ctx.arc(tree.x - tree.canopyR * 0.3, tree.platY - 46, tree.canopyR * 0.45, 0, Math.PI * 2);
+      ctx.arc(tree.x + tree.canopyR * 0.3, tree.platY - 46, tree.canopyR * 0.45, 0, Math.PI * 2);
+      ctx.arc(tree.x, tree.platY - 68, tree.canopyR * 0.54, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // 2. Elevated Tree-to-Tree Sky Bridges!
+    TREE_BRIDGES.forEach((br) => {
+      const a = TREETOP_TREES[br.fromIdx];
+      const b = TREETOP_TREES[br.toIdx];
+      const x1 = a.x + 28;
+      const y1 = a.platY;
+      const x2 = b.x - 28;
+      const y2 = b.platY;
 
       ctx.save();
-      if (wall.id === 'net') {
-        // Wooden A-frame & climbing rope grid
-        ctx.fillStyle = '#92400e';
-        ctx.fillRect(wall.x - wall.width / 2, topY, 10, wall.height);
-        ctx.fillRect(wall.x + wall.width / 2 - 10, topY, 10, wall.height);
-        ctx.fillRect(wall.x - wall.width / 2 - 6, topY - 10, wall.width + 12, 14);
-        ctx.strokeStyle = '#fbbf24';
-        ctx.lineWidth = 3;
-        for (let nx = wall.x - wall.width / 2 + 16; nx <= wall.x + wall.width / 2 - 16; nx += 18) {
-          ctx.beginPath();
-          ctx.moveTo(nx, topY);
-          ctx.lineTo(nx, 370);
-          ctx.stroke();
-        }
-        for (let ny = topY + 18; ny <= 355; ny += 22) {
-          ctx.beginPath();
-          ctx.moveTo(wall.x - wall.width / 2 + 10, ny);
-          ctx.lineTo(wall.x + wall.width / 2 - 10, ny);
-          ctx.stroke();
-        }
-      } else {
-        // Textured climbing wall / boulder rock
-        const grad = ctx.createLinearGradient(wall.x - wall.width / 2, topY, wall.x + wall.width / 2, 374);
-        grad.addColorStop(0, wall.colorA);
-        grad.addColorStop(1, wall.colorB);
-        ctx.fillStyle = grad;
+      // Upper safety handrail cables
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 - 30);
+      ctx.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 - 30 + br.sag * 0.65, x2, y2 - 30);
+      ctx.stroke();
+
+      // Main bottom walking cables
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 + br.sag, x2, y2);
+      ctx.stroke();
+
+      const steps = br.style === 'rope' ? 9 : 11;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const bx = x1 + (x2 - x1) * t;
+        const by = y1 + (y2 - y1) * t + Math.sin(t * Math.PI) * br.sag;
+        const railY = y1 - 30 + (y2 - y1) * t + Math.sin(t * Math.PI) * (br.sag * 0.65);
+
+        // Vertical net/safety rope posts
+        ctx.strokeStyle = br.style === 'net' ? '#10b981' : '#fcd34d';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(wall.x - wall.width / 2, topY, wall.width, wall.height, [18, 18, 4, 4]);
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3;
+        ctx.moveTo(bx, railY);
+        ctx.lineTo(bx, by);
         ctx.stroke();
 
-        // Colorful climbing grips (Klettergriffe)
-        const gripColors = ['#fde047', '#38bdf8', '#f472b6', '#4ade80'];
-        for (let row = 0; row < Math.floor(wall.height / 24); row++) {
-          const gy = topY + 22 + row * 22;
-          const gx = wall.x + ((row % 2 === 0 ? -1 : 1) * (14 + (row % 3) * 10));
-          ctx.fillStyle = gripColors[row % gripColors.length];
+        // Wooden planks or rope footholds
+        if (br.style === 'planks' || i % 2 === 0) {
+          ctx.fillStyle = br.style === 'net' ? '#a7f3d0' : '#d97706';
           ctx.beginPath();
-          ctx.arc(gx, gy, 5.5, 0, Math.PI * 2);
+          ctx.roundRect(bx - 7, by - 3, 14, 6, [2]);
           ctx.fill();
         }
       }
+      ctx.restore();
+    });
 
-      // Summit Bell Badge at top
-      ctx.fillStyle = climbed ? '#10b981' : '#fbbf24';
+    // 3. Long Tree-to-Ground Zipline Cable (Tree 4 -> Meadow!)
+    {
+      const t4 = TREETOP_TREES[3];
+      ctx.save();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.arc(wall.x, topY - 14, 15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.5;
+      ctx.moveTo(t4.x - 10, t4.platY - 46);
+      ctx.lineTo(205, 306);
       ctx.stroke();
-      ctx.font = '14px sans-serif';
+      // Landing pole on ground
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(198, 304, 12, 74);
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.roundRect(148, 308, 108, 20, [10]);
+      ctx.fill();
+      ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+      ctx.fillStyle = '#0f172a';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(climbed ? '✅' : '🔔', wall.x, topY - 14);
+      ctx.fillText('⚡ Seilrutsche Ziel', 202, 318);
+      ctx.restore();
+    }
 
-      // Base label
+    // 4. Wooden Treehouse Platforms & Summit Bell
+    TREETOP_TREES.forEach((tree) => {
+      ctx.save();
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath();
+      ctx.roundRect(tree.x - 34, tree.platY - 4, 68, 13, [6]);
+      ctx.fill();
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Platform railing posts
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(tree.x - 32, tree.platY - 30, 5, 28);
+      ctx.fillRect(tree.x + 27, tree.platY - 30, 5, 28);
+
+      // Ground tree label
       ctx.fillStyle = 'rgba(255,255,255,0.92)';
       ctx.beginPath();
-      ctx.roundRect(wall.x - 66, 382, 132, 22, [11]);
+      ctx.roundRect(tree.x - 58, 384, 116, 22, [11]);
       ctx.fill();
-      ctx.font = '800 10.5px "Plus Jakarta Sans", sans-serif';
+      ctx.font = '800 10px "Plus Jakarta Sans", sans-serif';
       ctx.fillStyle = '#0f172a';
-      ctx.fillText(wall.label, wall.x, 393);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tree.label, tree.x, 395);
+
+      // Summit Bell on Tree 4
+      if (tree.idx === 3) {
+        const done = Boolean(leisureState.climbedWalls.treetop_summit);
+        ctx.fillStyle = done ? '#10b981' : '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(tree.x, tree.platY - 56, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.font = '14px sans-serif';
+        ctx.fillText(done ? '✅' : '🔔', tree.x, tree.platY - 56);
+      }
       ctx.restore();
     });
   }
@@ -1486,26 +1783,39 @@ export function setupLeisureScreen(stateManager) {
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🎪 STADT-FREIZEITAMT & TRAUMSTADT VEREINE', 430, 113);
+    ctx.fillText('🎪 TRAUMSTADT FREIZEITVEREINE & VEREINSHEIM', 430, 113);
 
-    // 3 Organization Info Boards inside Pavilion
+    if (clubMeetTimer > 0) {
+      const fCols = ['#ec4899', '#fbbf24', '#38bdf8', '#10b981'];
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = fCols[(i + Math.floor(animFrame / 10)) % fCols.length];
+        ctx.beginPath();
+        ctx.moveTo(165 + i * 74, 132);
+        ctx.lineTo(185 + i * 74, 132);
+        ctx.lineTo(175 + i * 74, 152);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // 4 Freizeitvereine Info Boards inside Pavilion
     LEISURE_ORGS.forEach((org, idx) => {
-      const bx = 175 + idx * 185;
+      const bx = 154 + idx * 140;
       const claimed = Boolean(leisureState.claimedOrgs[org.id]);
       ctx.fillStyle = claimed ? '#ecfdf5' : '#ffffff';
       ctx.strokeStyle = claimed ? '#10b981' : org.accent;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.roundRect(bx, 165, 145, 115, [12]);
+      ctx.roundRect(bx, 165, 128, 115, [12]);
       ctx.fill();
       ctx.stroke();
-      ctx.font = '26px sans-serif';
-      ctx.fillText(org.icon, bx + 72.5, 200);
-      ctx.font = '800 10.5px "Plus Jakarta Sans", sans-serif';
+      ctx.font = '24px sans-serif';
+      ctx.fillText(org.icon, bx + 64, 198);
+      ctx.font = '800 10px "Plus Jakarta Sans", sans-serif';
       ctx.fillStyle = '#0f172a';
-      ctx.fillText(org.leader, bx + 72.5, 232);
+      ctx.fillText(org.leader, bx + 64, 230);
       ctx.fillStyle = claimed ? '#059669' : '#64748b';
-      ctx.fillText(claimed ? '🏆 Abzeichen!' : (leisureState.joinedOrgs[org.id] ? '✓ Mitglied' : 'Beitreten!'), bx + 72.5, 256);
+      ctx.fillText(claimed ? '🏆 Abzeichen!' : (leisureState.joinedOrgs[org.id] ? '✓ Mitglied' : 'Beitreten!'), bx + 64, 254);
     });
     ctx.restore();
   }
@@ -1584,6 +1894,22 @@ export function setupLeisureScreen(stateManager) {
     });
 
     // Player Character
+    const inTreetops = activeZone === 'climbing' && treeClimb.mode !== 'ground';
+    if (activeZone === 'climbing' && treeClimb.mode === 'zipline') {
+      // Zipline trolley pulley above hands
+      ctx.save();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(player.x, player.y - 76);
+      ctx.lineTo(player.x, player.y - 96);
+      ctx.stroke();
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(player.x, player.y - 98, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.save();
     ctx.translate(player.x, player.y);
     ctx.scale(0.84, 0.84);
@@ -1591,7 +1917,8 @@ export function setupLeisureScreen(stateManager) {
       frame: animFrame,
       pose: player.pose,
       facing: player.facing,
-      diveAngle: player.diveAngle
+      diveAngle: player.diveAngle,
+      noShadow: inTreetops
     });
     ctx.restore();
 
@@ -1670,9 +1997,27 @@ export function setupLeisureScreen(stateManager) {
       }
 
       if (activeZone === 'climbing') {
-        const clickedWall = CLIMB_WALLS.find((w) => Math.abs(cx - w.x) <= w.width / 2 + 12 && cy <= 390);
-        if (clickedWall) {
-          startClimbingWall(clickedWall);
+        // Click on Zipline landing or line -> ride zipline!
+        if (treeClimb.mode === 'canopy' && cx <= 255 && cy >= 245 && cy <= 355) {
+          startZiplineRide();
+          return;
+        }
+        // Click up in the trees/bridges -> climb & cross from tree to tree!
+        if (cy < 285) {
+          const nearestTree = TREETOP_TREES.reduce((best, t) =>
+            Math.abs(cx - t.x) < Math.abs(cx - best.x) ? t : best
+          , TREETOP_TREES[0]);
+          if (treeClimb.mode === 'canopy') {
+            treeClimb.autoTargetX = Math.max(TREETOP_TREES[0].x, Math.min(TREETOP_TREES[3].x, cx));
+          } else {
+            climbFullTreeToTreeCourse(nearestTree.idx);
+          }
+          return;
+        }
+        // Click on a tree trunk at ground level -> climb up that tree!
+        const clickedTree = TREETOP_TREES.find((t) => Math.abs(cx - t.x) <= 44 && cy <= 395);
+        if (clickedTree) {
+          startTreeTrunkClimb(clickedTree.idx);
           return;
         }
       } else if (activeZone === 'pool') {
@@ -1699,6 +2044,11 @@ export function setupLeisureScreen(stateManager) {
         }
       }
 
+      if (activeZone === 'climbing' && treeClimb.mode !== 'ground') {
+        treeClimb.autoTargetX = Math.max(TREETOP_TREES[0].x, Math.min(TREETOP_TREES[3].x, cx));
+        return;
+      }
+
       player.waypoints = [{ x: Math.max(46, Math.min(814, cx)), y: Math.max(346, Math.min(406, cy)) }];
       player.pendingCallback = null;
     });
@@ -1708,14 +2058,17 @@ export function setupLeisureScreen(stateManager) {
   if (actionBtn) {
     actionBtn.addEventListener('click', () => {
       if (activeZone === 'climbing') {
-        const wall = CLIMB_WALLS.find((w) => Math.abs(player.x - w.x) <= 65) || CLIMB_WALLS[0];
-        startClimbingWall(wall);
+        if (treeClimb.mode === 'canopy' && Math.abs(treeClimb.canopyX - TREETOP_TREES[3].x) <= 40) {
+          startZiplineRide();
+        } else {
+          climbFullTreeToTreeCourse(3);
+        }
       } else if (activeZone === 'pool') {
         startDivingBoardSequence(poolActivity.boardHeight || '3m');
       } else if (activeZone === 'playground') {
         enterPlaygroundActivity('castle');
       } else {
-        talkPanel.selectTarget('leader_hannah', '💬 Sprich mit Freizeit-Leiterin Hannah!');
+        triggerClubMeeting();
       }
     });
   }

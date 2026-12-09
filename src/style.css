@@ -4322,6 +4322,142 @@ body, html {
   gap: 0.35rem;
 }
 
+/* Familie, Kinder & Kita */
+.family-children-card {
+  border-color: #f9a8d4;
+  background: linear-gradient(135deg, #fff1f2 0%, #fffbeb 100%);
+}
+
+.family-children-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.family-empty-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.family-child-row {
+  background: #ffffff;
+  border: 1.5px solid #fbcfe8;
+  border-radius: 12px;
+  padding: 0.48rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+
+.family-child-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.family-child-head strong {
+  font-size: 0.83rem;
+  color: var(--ink-strong);
+}
+
+.family-child-head small {
+  font-weight: 600;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+}
+
+.family-child-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.family-child-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.kita-family-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.family-modal-content {
+  max-width: 560px;
+}
+
+.family-modal-sub {
+  margin: 0.25rem 0 0;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.family-tab-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.family-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.family-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-strong);
+}
+
+.family-appearance-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.family-adopt-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.family-adopt-card {
+  background: #fffbeb;
+  border: 2px solid #fde68a;
+  border-radius: 14px;
+  padding: 0.65rem 0.78rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+}
+
+.family-adopt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.family-adopt-card p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-body);
+}
+
 /* Focus & Reduced Motion */
 button:focus-visible,
 select:focus-visible,

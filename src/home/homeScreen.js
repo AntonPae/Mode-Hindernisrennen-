@@ -2,6 +2,7 @@ import { PlayerConfig } from '../editor/characterData.js';
 import { renderCharacter } from '../editor/characterRenderer.js';
 import { ShopManager } from '../editor/shopData.js';
 import { HOME_CATALOG, HomeManager } from './homeData.js';
+import { ADOPTION_CANDIDATES, CHILD_APPEARANCES, FamilyManager, buildChildCharConfig } from './familyData.js';
 import { MailboxManager } from '../mailbox/mailboxData.js';
 import { drawVectorPet, getPetMeta, PetFollowerController } from './petCompanion.js';
 import { PetCommandStore, SocialManager, askPersonAI, parsePetCommand } from '../social/socialData.js';
@@ -89,6 +90,23 @@ export function setupHomeScreen(stateManager) {
   const rmSleepBtn = document.getElementById('rmSleepBtn');
   const rmHealBtn = document.getElementById('rmHealBtn');
 
+  const homeChildrenCountEl = document.getElementById('homeChildrenCountVal');
+  const familySummaryBadge = document.getElementById('familySummaryBadge');
+  const homeChildrenListEl = document.getElementById('homeChildrenList');
+  const openFamilyModalBtn = document.getElementById('openFamilyModalBtn');
+  const familyModalEl = document.getElementById('family-modal');
+  const closeFamilyModalBtn = document.getElementById('closeFamilyModalBtn');
+  const familyModalToastEl = document.getElementById('familyModalToast');
+  const familyTabOwnBtn = document.getElementById('familyTabOwnBtn');
+  const familyTabAdoptBtn = document.getElementById('familyTabAdoptBtn');
+  const familyOwnPane = document.getElementById('familyOwnPane');
+  const familyAdoptPane = document.getElementById('familyAdoptPane');
+  const familyOwnNameInput = document.getElementById('familyOwnNameInput');
+  const familyOwnAgeSelect = document.getElementById('familyOwnAgeSelect');
+  const familyAppearanceGrid = document.getElementById('familyAppearanceGrid');
+  const familyConfirmOwnBtn = document.getElementById('familyConfirmOwnBtn');
+  const familyAdoptGrid = document.getElementById('familyAdoptGrid');
+
   const cookBtn = document.getElementById('cookBtn');
   const drinkBtn = document.getElementById('drinkBtn');
   const cleanBtn = document.getElementById('cleanBtn');
@@ -142,6 +160,10 @@ export function setupHomeScreen(stateManager) {
   let fridgeOpen = false;
   let sleepStepCounter = 0;
   let roommateHotspot = null;
+  let childHotspots = [];
+  const childSpeechMap = new Map();
+  let selectedAppearanceId = CHILD_APPEARANCES[0].id;
+  let familyModalTab = 'own';
   const roommateAgent = {
     x: 470,
     z: 4,
@@ -173,6 +195,18 @@ export function setupHomeScreen(stateManager) {
     if (rm) {
       targets.push({ ...rm, type: 'person', kind: 'roommate', isNewPerson: true });
     }
+    FamilyManager.getChildrenAtHome().forEach((c) => {
+      targets.push({
+        id: `child_${c.id}`,
+        childId: c.id,
+        name: c.name,
+        icon: c.ageGroup === 'baby' ? '👶' : c.origin === 'adopted' ? '🧒' : '👧',
+        role: c.origin === 'adopted' ? 'Dein Adoptivkind' : 'Dein Kind',
+        type: 'person',
+        kind: 'child',
+        childData: c
+      });
+    });
     if (ownedPets.length + sitPets.length > 0) {
       targets.push({ id: 'all', type: 'pet', name: 'Alle Tiere', icon: '🐾' });
       ownedPets.forEach((id) => {
@@ -191,6 +225,15 @@ export function setupHomeScreen(stateManager) {
     mountEl: document.getElementById('homeTalkMount'),
     getTargets: getHomeTalkTargets,
     onFocusTarget: (target) => {
+      if (target.type === 'person' && target.kind === 'child') {
+        const spot = childHotspots.find((h) => h.child.id === target.childId);
+        if (spot) {
+          standUpIfNeeded(false);
+          player.targetX = Math.max(60, Math.min((canvas ? canvas.width : 760) - 60, spot.x + (player.x < spot.x ? -40 : 40)));
+          player.targetZ = 6;
+        }
+        return;
+      }
       if (target.type === 'person') {
         standUpIfNeeded(false);
         const standX = Math.max(60, Math.min((canvas ? canvas.width : 760) - 60, roommateAgent.x + (player.x < roommateAgent.x ? -46 : 46)));
@@ -199,6 +242,29 @@ export function setupHomeScreen(stateManager) {
       }
     },
     onTalkPerson: async (target, phrase) => {
+      if (target.kind === 'child' && target.childId) {
+        const spot = childHotspots.find((h) => h.child.id === target.childId);
+        if (spot) {
+          player.facing = spot.x >= player.x ? 1 : -1;
+        }
+        player.speechText = phrase;
+        player.speechTimer = 135;
+        if (!player.sittingAt && !player.sleepingAt) {
+          player.pose = 'talk';
+          player.poseTimer = 20;
+        }
+        childSpeechMap.set(target.childId, { text: '💭 …', timer: 90 });
+        const res = await askPersonAI(target, phrase, { scene: 'home', room: activeRoom });
+        if (!res.ok) {
+          talkPanel.refresh(`💬 ${target.name} strahlt dich fröhlich an.`);
+          return;
+        }
+        childSpeechMap.set(target.childId, { text: res.bubble, timer: 185 });
+        talkPanel.refresh(`${target.icon} ${target.name}: „${res.reply}“`);
+        showToast(`💬 ${target.name}: „${res.reply}“`, 'info');
+        return;
+      }
+
       const rm = SocialManager.getRoommate();
       if (!rm || rm.id !== target.id) return;
       player.facing = roommateAgent.x >= player.x ? 1 : -1;
@@ -210,8 +276,7 @@ export function setupHomeScreen(stateManager) {
       }
       const res = await askPersonAI(target, phrase, { scene: 'home', room: activeRoom });
       if (!res.ok) {
-        talkPanel.refresh(`⚠️ ${res.error}`);
-        showToast(res.error, 'warn');
+        talkPanel.refresh(`💬 ${target.name} lächelt dich freundlich an.`);
         return;
       }
       roommateAgent.facing = player.x >= roommateAgent.x ? 1 : -1;
@@ -647,7 +712,202 @@ export function setupHomeScreen(stateManager) {
       }
     }
 
+      renderFamilyCard();
     renderHomeTransportBar();
+  }
+
+  function showFamilyModalToast(msg, type = 'info') {
+    if (!familyModalToastEl) return;
+    familyModalToastEl.textContent = msg;
+    familyModalToastEl.className = `shop-toast shop-toast-${type}`;
+  }
+
+  function renderFamilyModal() {
+    if (familyTabOwnBtn) familyTabOwnBtn.classList.toggle('active', familyModalTab === 'own');
+    if (familyTabAdoptBtn) familyTabAdoptBtn.classList.toggle('active', familyModalTab === 'adopt');
+    if (familyOwnPane) familyOwnPane.classList.toggle('hidden', familyModalTab !== 'own');
+    if (familyAdoptPane) familyAdoptPane.classList.toggle('hidden', familyModalTab !== 'adopt');
+
+    if (familyAppearanceGrid) {
+      familyAppearanceGrid.innerHTML = '';
+      CHILD_APPEARANCES.forEach((ap) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `praktikum-choice-btn${selectedAppearanceId === ap.id ? ' active' : ''}`;
+        btn.textContent = ap.label;
+        btn.addEventListener('click', () => {
+          selectedAppearanceId = ap.id;
+          renderFamilyModal();
+        });
+        familyAppearanceGrid.appendChild(btn);
+      });
+    }
+
+    if (familyAdoptGrid) {
+      familyAdoptGrid.innerHTML = '';
+      ADOPTION_CANDIDATES.forEach((cand) => {
+        const card = document.createElement('div');
+        card.className = 'family-adopt-card';
+        card.innerHTML = `
+          <div class="family-adopt-head">
+            <strong>${cand.icon} ${cand.defaultName}</strong>
+            <span class="rm-status-badge">${cand.ageLabel}</span>
+          </div>
+          <p>${cand.bio}</p>
+          <button type="button" class="btn btn-small btn-primary">💛 ${cand.defaultName} adoptieren</button>
+        `;
+        card.querySelector('button')?.addEventListener('click', () => {
+          const res = FamilyManager.addChild({
+            name: cand.defaultName,
+            origin: 'adopted',
+            ageGroup: cand.ageGroup,
+            customStyle: cand
+          });
+          if (!res.ok) {
+            showFamilyModalToast('Du hast bereits 4 wunderbare Kinder im Traumhaus!', 'warn');
+            return;
+          }
+          if (familyModalEl) familyModalEl.classList.add('hidden');
+          childSpeechMap.set(res.child.id, { text: 'Hurra, mein neues Zuhause! 💛', timer: 165 });
+          spawnFX('sparkle', 340, 220, 14);
+          updateUI();
+          talkPanel.refresh();
+          showToast(`💛 Herzlich willkommen, ${res.child.name}! +4 🪙 Willkommensgeld auf der Bank!`, 'success');
+        });
+        familyAdoptGrid.appendChild(card);
+      });
+    }
+  }
+
+  function renderFamilyCard() {
+    const children = FamilyManager.getChildren();
+    if (homeChildrenCountEl) homeChildrenCountEl.textContent = String(children.length);
+    if (familySummaryBadge) {
+      if (children.length === 0) {
+        familySummaryBadge.textContent = 'Noch kein Kind';
+      } else {
+        const atKita = children.filter((c) => c.location === 'kita').length;
+        familySummaryBadge.textContent = atKita > 0
+          ? `${children.length} ${children.length === 1 ? 'Kind' : 'Kinder'} (${atKita} in Kita)`
+          : `${children.length} ${children.length === 1 ? 'Kind' : 'Kinder'} 🏡`;
+      }
+    }
+    if (openFamilyModalBtn) {
+      openFamilyModalBtn.disabled = children.length >= 4;
+      openFamilyModalBtn.textContent = children.length >= 4 ? '✅ Max. 4 Kinder' : '👶 Kind / Adoption';
+    }
+    if (!homeChildrenListEl) return;
+
+    if (children.length === 0) {
+      homeChildrenListEl.innerHTML = `<p class="family-empty-hint">Noch keine Kinder – bekomme ein eigenes Kind oder adoptiere ein Kind über „👶 Kind / Adoption“!</p>`;
+      return;
+    }
+
+    homeChildrenListEl.innerHTML = '';
+    children.forEach((child) => {
+      const atKita = child.location === 'kita';
+      const ageLabel = child.ageGroup === 'baby' ? 'Baby' : child.ageGroup === 'toddler' ? 'Kleinkind' : 'Kita-Kind';
+      const originLabel = child.origin === 'adopted' ? 'Adoptiert' : 'Eigenes Kind';
+      const row = document.createElement('div');
+      row.className = 'family-child-row';
+      row.innerHTML = `
+        <div class="family-child-head">
+          <strong>${child.icon} ${child.name} <small>(${ageLabel} · ${originLabel})</small></strong>
+          <span class="rm-status-badge ${atKita ? 'is-working' : ''}">${atKita ? '🧸 In Kita' : child.activity === 'sleeping' ? '😴 Schläft' : '🏡 Zuhause'}</span>
+        </div>
+        <div class="family-child-stats">
+          <span>🍲 ${Math.round(child.hunger ?? 85)}%</span>
+          <span>🥤 ${Math.round(child.thirst ?? 85)}%</span>
+          <span>😊 ${Math.round(child.happy ?? 90)}%</span>
+          <span>⚡ ${Math.round(child.energy ?? 90)}%</span>
+        </div>
+        <div class="family-child-actions">
+          <button type="button" data-act="feed" class="btn btn-small btn-care">🍲 Essen</button>
+          <button type="button" data-act="drink" class="btn btn-small btn-care">🥤 Trinken</button>
+          <button type="button" data-act="play" class="btn btn-small btn-care">🧸 Spielen</button>
+          <button type="button" data-act="cuddle" class="btn btn-small btn-care">🤗 Kuscheln</button>
+          <button type="button" data-act="sleep" class="btn btn-small btn-care">${child.activity === 'sleeping' ? '☀️ Wecken' : '😴 Schlaf'}</button>
+          <button type="button" data-act="kita" class="btn btn-small ${atKita ? 'btn-primary' : 'btn-secondary'}">${atKita ? '🏡 Abholen' : '🧸 Zur Kita'}</button>
+        </div>
+      `;
+      row.querySelectorAll('button[data-act]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const act = btn.getAttribute('data-act');
+          if (act === 'kita') {
+            const nextLoc = atKita ? 'home' : 'kita';
+            FamilyManager.setChildLocation(child.id, nextLoc);
+            if (nextLoc === 'kita') {
+              showToast(`🧸 ${child.name} ist jetzt in der Kita „Sonnenschein“ – du kannst dein Kind dort besuchen!`, 'success');
+            } else {
+              childSpeechMap.set(child.id, { text: 'Wieder zu Hause! 🏡', timer: 130 });
+              showToast(`🏡 ${child.name} ist wieder fröhlich zu Hause!`, 'success');
+            }
+          } else {
+            FamilyManager.careForChild(child.id, act);
+            const bubbleMap = {
+              feed: 'Mmm, lecker! 🍎',
+              drink: 'Danke für den Drink! 🥤',
+              play: 'Hui, das macht Spaß! 🧸',
+              cuddle: 'Hab dich lieb! ❤️',
+              sleep: child.activity === 'sleeping' ? 'Guten Morgen! ☀️' : 'Zzz… gute Nacht 😴'
+            };
+            childSpeechMap.set(child.id, { text: bubbleMap[act] || 'Yay!', timer: 135 });
+            spawnFX('sparkle', player.x, 240, 6);
+            showToast(`${child.icon} ${child.name}: „${bubbleMap[act]}“`, 'success');
+          }
+          updateUI();
+          talkPanel.refresh();
+        });
+      });
+      homeChildrenListEl.appendChild(row);
+    });
+  }
+
+  if (openFamilyModalBtn && familyModalEl) {
+    openFamilyModalBtn.addEventListener('click', () => {
+      familyModalTab = 'own';
+      if (familyModalToastEl) familyModalToastEl.classList.add('hidden');
+      renderFamilyModal();
+      familyModalEl.classList.remove('hidden');
+    });
+  }
+  if (closeFamilyModalBtn && familyModalEl) {
+    closeFamilyModalBtn.addEventListener('click', () => familyModalEl.classList.add('hidden'));
+  }
+  if (familyTabOwnBtn) {
+    familyTabOwnBtn.addEventListener('click', () => {
+      familyModalTab = 'own';
+      renderFamilyModal();
+    });
+  }
+  if (familyTabAdoptBtn) {
+    familyTabAdoptBtn.addEventListener('click', () => {
+      familyModalTab = 'adopt';
+      renderFamilyModal();
+    });
+  }
+  if (familyConfirmOwnBtn) {
+    familyConfirmOwnBtn.addEventListener('click', () => {
+      const nameVal = (familyOwnNameInput?.value || '').trim() || 'Mio';
+      const ageVal = familyOwnAgeSelect?.value || 'toddler';
+      const res = FamilyManager.addChild({
+        name: nameVal,
+        origin: 'own',
+        ageGroup: ageVal,
+        appearanceId: selectedAppearanceId
+      });
+      if (!res.ok) {
+        showFamilyModalToast('Du hast bereits 4 wunderbare Kinder im Traumhaus!', 'warn');
+        return;
+      }
+      if (familyOwnNameInput) familyOwnNameInput.value = '';
+      if (familyModalEl) familyModalEl.classList.add('hidden');
+      childSpeechMap.set(res.child.id, { text: 'Hallo Mama & Papa! 👶💖', timer: 165 });
+      spawnFX('sparkle', 340, 220, 14);
+      updateUI();
+      talkPanel.refresh();
+      showToast(`👶 Willkommen auf der Welt, ${res.child.name}! +4 🪙 Willkommensgeld auf der Bank!`, 'success');
+    });
   }
 
   function renderHomeTransportBar() {
@@ -1467,8 +1727,7 @@ export function setupHomeScreen(stateManager) {
           talkPanel.selectTarget(rm.id, `💭 ${rm.name} hört dir zu...`);
           askPersonAI(rm, `Hallo ${rm.name}, wie geht es dir gerade?`, { scene: 'home', room: activeRoom }).then((res) => {
             if (!res.ok) {
-              talkPanel.refresh(`⚠️ ${res.error}`);
-              showToast(res.error, 'warn');
+              talkPanel.refresh(`💬 ${rm.name} lächelt dich freundlich an.`);
               return;
             }
             roommateAgent.facing = player.x >= roommateAgent.x ? 1 : -1;
@@ -1481,6 +1740,25 @@ export function setupHomeScreen(stateManager) {
             talkPanel.refresh(`${rm.icon} ${rm.name}: „${res.reply}“`);
             showToast(`💬 ${rm.name}: „${res.reply}“`, 'info');
           });
+          return;
+        }
+      }
+
+      // 2c-c. Tap directly on one of your children at home to play / talk / select!
+      for (const ch of childHotspots) {
+        if (Math.hypot(cx - ch.x, cy - ch.y) <= ch.r) {
+          standUpIfNeeded(false);
+          const standX = Math.max(60, Math.min(canvas.width - 60, ch.x + (player.x < ch.x ? -40 : 40)));
+          player.targetX = standX;
+          player.targetZ = 6;
+          player.pose = 'pet';
+          player.poseTimer = 24;
+          FamilyManager.careForChild(ch.child.id, 'cuddle');
+          childSpeechMap.set(ch.child.id, { text: 'Hab dich ganz doll lieb! ❤️', timer: 145 });
+          spawnFX('sparkle', ch.x, ch.y - 20, 8);
+          talkPanel.selectTarget(`child_${ch.child.id}`, `🤗 ${ch.child.name} kuschelt glücklich mit dir!`);
+          updateUI();
+          showToast(`❤️ Du knuddelst ${ch.child.name} liebevoll!`, 'success');
           return;
         }
       }
@@ -1901,6 +2179,10 @@ export function setupHomeScreen(stateManager) {
     }
 
     if (player.speechTimer > 0) player.speechTimer--;
+    childSpeechMap.forEach((sp, k) => {
+      sp.timer--;
+      if (sp.timer <= 0) childSpeechMap.delete(k);
+    });
     roamingPetFx.forEach((fx) => {
       if (fx.speechTimer > 0) fx.speechTimer--;
       if (fx.trickTimer > 0) fx.trickTimer--;
@@ -2133,6 +2415,52 @@ export function setupHomeScreen(stateManager) {
           drawFloatingHint(ctx, rmX, rmY - 122, `🏡 ${activeRoommate.name}`, '#059669');
         }
       }
+    }
+
+    // Your Own / Adopted Children at Home!
+    childHotspots = [];
+    const childrenAtHome = FamilyManager.getChildrenAtHome();
+    if (childrenAtHome.length > 0) {
+      childrenAtHome.forEach((child, idx) => {
+        const isSleeping = child.activity === 'sleeping';
+        const baseX = 195 + ((idx * 138) % 390);
+        const cx = isSleeping ? baseX : baseX + Math.sin(animFrame * 0.025 + idx * 1.9) * 34;
+        const cy = floorY + 14 + (idx % 2) * 8;
+        const cFacing = isSleeping
+          ? 1
+          : (Math.cos(animFrame * 0.025 + idx * 1.9) >= 0 ? 1 : -1);
+        const cScale = child.ageGroup === 'baby' ? 0.48 : child.ageGroup === 'toddler' ? 0.54 : 0.6;
+        const cfg = buildChildCharConfig(child);
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(cScale, cScale);
+        renderCharacter(ctx, 0, 0, cfg, {
+          frame: animFrame + idx * 19,
+          pose: isSleeping ? 'sleep' : 'walk',
+          facing: cFacing
+        });
+        ctx.restore();
+
+        childHotspots.push({ child, x: cx, y: cy - 26, r: 34 });
+
+        if (isSleeping) {
+          const zFloat = Math.sin((animFrame + idx * 11) * 0.08) * 3.5;
+          ctx.save();
+          ctx.font = '800 11px "Outfit", sans-serif';
+          ctx.fillStyle = '#4f46e5';
+          ctx.textAlign = 'center';
+          ctx.fillText('Z z z 💤', cx, cy - 52 + zFloat);
+          ctx.restore();
+        } else {
+          drawFloatingHint(ctx, cx, cy - 68, `${child.icon} ${child.name}`, child.origin === 'adopted' ? '#0284c7' : '#db2777');
+        }
+
+        const cSp = childSpeechMap.get(child.id);
+        if (cSp && cSp.timer > 0) {
+          drawCanvasSpeechBubble(ctx, cx, cy - 84, cSp.text, { accent: '#ec4899', maxX: w - 10 });
+        }
+      });
     }
 
     if (showOutdoorsTransport) {
@@ -4468,6 +4796,7 @@ export function setupHomeScreen(stateManager) {
       decayInterval = setInterval(() => {
         HomeManager.tickNeeds({ isSleeping: Boolean(player.sleepingAt) });
         SocialManager.tickRoommateLife({ isPlayerSleeping: Boolean(player.sleepingAt) });
+        FamilyManager.tickChildren();
         updateUI();
         renderRoomTabs();
       }, 6000);
@@ -4489,6 +4818,13 @@ export function setupHomeScreen(stateManager) {
     if (stateManager.getState() === 'HOME') {
       updateUI();
       renderRoomTabs();
+    }
+  });
+
+  window.addEventListener('runner:family-updated', () => {
+    if (stateManager.getState() === 'HOME') {
+      updateUI();
+      talkPanel.refresh();
     }
   });
 

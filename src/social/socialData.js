@@ -1,4 +1,5 @@
 import { HomeManager } from '../home/homeData.js';
+import { FamilyManager } from '../home/familyData.js';
 import { ShopManager } from '../editor/shopData.js';
 import { BankManager } from '../economy/bankData.js';
 import { MailboxManager } from '../mailbox/mailboxData.js';
@@ -865,6 +866,40 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
   const shopName = (shopId && STORE_LABELS[shopId]) || 'diesem Laden';
   const neighbor = NEIGHBOR_DIRECTORY[id] || null;
   const petMention = petNames.length > 0 ? petNames[0] : null;
+  const childrenList = Array.isArray(meta.children) ? meta.children : [];
+
+  if (target?.kind === 'child') {
+    const c = target.childData || {};
+    if (/(kita|kindergarten|spielen|bauklötz|rutsch|freunde)/i.test(q)) {
+      return {
+        reply: c.location === 'kita'
+          ? `In der Kita Sonnenschein macht es so viel Spaß mit Leni, Benny und den Bauklötzen! 🧸🧱`
+          : `Ich möchte bald wieder spielen oder in die Kita Sonnenschein gehen! 🧸✨`,
+        agreesToMoveIn: false
+      };
+    }
+    if (/(essen|hunger|trinken|obst|apfel|snack)/i.test(q)) {
+      return {
+        reply: `Mhm, ich mag frische Äpfel und leckeres Essen! Danke, dass du so gut für mich sorgst! 🍎💛`,
+        agreesToMoveIn: false
+      };
+    }
+    if (/(schlaf|müde|bett|kuschel|lieb)/i.test(q)) {
+      return {
+        reply: `Ich hab dich ganz doll lieb! Kuscheln ist am allerschönsten! 🥰💖`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: pickRotating(id, [
+        `Schau mal, ich bin so fröhlich hier bei dir! Wollen wir zusammen spielen? 🧸💛`,
+        `Hui! Mir gefällt es bei dir im Traumhaus und in der Kita richtig gut! 😊🌟`,
+        `Du bist die beste Familie der ganzen Traumstadt! 💖`
+      ]),
+      agreesToMoveIn: false
+    };
+  }
+
   const explicitMoveIn = /(zusammen\s*zieh|zusammen\s*wohn|einzieh|bei mir (wohn|leb)|mit mir (wohn|leb)|ziehst du (zu|mit)|mitbewohner|in mein haus|wg gründen|wg mit mir)/i.test(q);
 
   if (explicitMoveIn && newPerson && !isRoommateNow) {
@@ -1000,7 +1035,7 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
         agreesToMoveIn: false
       };
     }
-    if (scene === 'store' || scene === 'police_station' || scene === 'fire_station' || scene === 'vet_clinic' || scene === 'doctor_clinic' || scene === 'school' || scene === 'animal_shelter') {
+    if (scene === 'store' || scene === 'police_station' || scene === 'fire_station' || scene === 'vet_clinic' || scene === 'doctor_clinic' || scene === 'school' || scene === 'animal_shelter' || scene === 'kita') {
       return {
         reply: `Du kannst hier jederzeit ein Praktikum (2, 3 oder 5 Tage) starten! Damit verdienst du täglich Münzen${debt > 0 ? ` und baust automatisch deine ${debt} 🪙 Schulden ab` : ''}. Tippe einfach auf „Praktikum starten“! 💼`,
         agreesToMoveIn: false
@@ -1102,10 +1137,25 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
     };
   }
 
-  // 10. Freizeitpark / Kletteranlagen / Schwimmbad / Sprungbrett / Hüpfburgen / Spielplätze / Freizeit-Organisationen
-  if (/(freizeit|kletter|schwimm|becken|sprungbrett|sprungturm|freibad|hüpfburg|spielplatz|schaukel|rutsche|karussell|organisation|verein|jugendclub)/i.test(q)) {
+  // 10. Freizeitpark / Baum-zu-Baum-Kletteranlage / Schwimmbad / Hüpfburgen / Freizeitvereine
+  if (/(freizeit|kletter|hochseil|baum|seilrutsche|schwimm|becken|sprungbrett|sprungturm|freibad|hüpfburg|spielplatz|schaukel|rutsche|karussell|organisation|verein|ferein|jugendclub)/i.test(q)) {
     return {
-      reply: `Ganz rechts in Traumstadt wartet unser Freizeit-Bezirk auf dich! Dort findest du den 🧗 Kletter- & Freizeitpark, das 🏊 Schwimmbecken mit 1m- & 3m-Sprungbrett, 🏰 Hüpfburgen, Kinderspielplätze (Schaukel, Rutsche, Karussell) und 3 🎪 Freizeit-Organisationen, denen du beitreten kannst!`,
+      reply: `Ganz rechts in Traumstadt wartet der Freizeit-Bezirk: eine riesige 🌲 Baum-zu-Baum-Kletteranlage im Wald mit Hängebrücken & Seilrutsche, ein 🏊 Schwimmbecken mit 1m- & 3m-Sprungbrett, 🏰 Hüpfburgen & Spielplätze sowie 4 tolle 🎪 Freizeitvereine!`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 10b. Kinder / Adoption / Familie / Kita
+  if (/(kind\b|kinder|baby|adopt|familie|kita\b|kiter|kinderkrippe|kindergarten|frau becker)/i.test(q)) {
+    if (childrenList.length > 0) {
+      const names = childrenList.map((c) => `${c.name} (${c.location === 'kita' ? 'in der Kita' : 'zuhause'})`).join(', ');
+      return {
+        reply: `Du hast bereits ${childrenList.length === 1 ? '1 wunderbares Kind' : `${childrenList.length} wunderbare Kinder`}: ${names}! In deinem Haus kannst du sie versorgen oder neue Kinder bekommen/adoptieren – und in der 🧸 Kita „Sonnenschein“ spielt Frau Becker mit ihnen.`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: `In deinem 🏡 Haus kannst du über „👶 Kind / Adoption“ ein eigenes Kind bekommen oder ein Kind adoptieren! Danach kannst du deine Kinder zu Hause umsorgen und sie jederzeit in die 🧸 Kita „Sonnenschein“ auf der Stadt-Straße bringen.`,
       agreesToMoveIn: false
     };
   }
@@ -1413,6 +1463,10 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
       `Unsere Schützlinge im Tierheim freuen sich riesig über jede Streicheleinheit und nette Worte! 🐾💛`,
       `Danke, dass du ein Herz für Tiere hast – jedes einzelne Tier hier liebt Besuch! 🐕🐈`
     ],
+    kita: [
+      `Hier in der 🧸 Kita „Sonnenschein“ spielen, basteln und lachen alle Kinder fröhlich zusammen! 🌟`,
+      `Bring deine eigenen oder adoptierten Kinder gern jederzeit her – wir achten liebevoll auf alle Kleinen! 🧸🍎`
+    ],
     police_station: [
       debt > 0
         ? `In deiner Akte stehen noch ${debt} 🪙 Schulden – sag mir gern, wenn wir das hier direkt klären sollen! 🚓`
@@ -1443,8 +1497,8 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
       `Die Stimmung hier ist großartig – lass uns diesen tollen Ausflug richtig genießen! 🥳💛`
     ],
     leisure: [
-      `Hier im Freizeit-Bezirk gibt es die Kletteranlagen, das Schwimmbecken mit Sprungbrett, die große Hüpfburg und tolle Vereine! 🧗🏊🏰`,
-      `Probier unbedingt den Kletterturm, das 3m-Sprungbrett oder die Hüpfburg aus – und schau bei unseren Freizeit-Organisationen vorbei! 🎪✨`
+      `Hier im Freizeit-Bezirk warten die große 🌲 Baum-zu-Baum-Kletteranlage mit Seilrutsche, das 🏊 Schwimmbecken, die 🏰 Hüpfburg und 4 🎪 Freizeitvereine!`,
+      `Kletter von Baum zu Baum bis zur Gipfel-Glocke, spring vom 3m-Brett oder tritt einem der 4 Freizeitvereine bei! 🌲🎪`
     ],
     town: [
       `In der Traumstadt ist heute wieder herrliches Wetter für einen kleinen Spaziergang! ☀️🏙️`,
@@ -1530,6 +1584,14 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
     petTransportMode: HomeManager.getPetTransportMode()
   };
 
+  const children = FamilyManager.getChildren().map((c) => ({
+    id: c.id,
+    name: c.name,
+    origin: c.origin,
+    ageGroup: c.ageGroup,
+    location: c.location
+  }));
+
   const meta = {
     id,
     name,
@@ -1538,6 +1600,7 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
     hasOwnRoom: HomeManager.hasRoommateRoom(),
     roommateLife,
     petNames,
+    children,
     homeState,
     economy
   };
@@ -1596,6 +1659,7 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
       },
       playerSick: homeState.health?.playerSick || null,
       pets: petNames,
+      children,
       economy
     }
   });

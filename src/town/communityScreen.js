@@ -3,6 +3,7 @@ import { renderCharacter } from '../editor/characterRenderer.js';
 import { ShopManager } from '../editor/shopData.js';
 import { BankManager } from '../economy/bankData.js';
 import { HomeManager } from '../home/homeData.js';
+import { FamilyManager, buildChildCharConfig } from '../home/familyData.js';
 import { drawVectorPet, getPetMeta, PetFollowerController } from '../home/petCompanion.js';
 import { SocialManager, askPersonAI, parsePetCommand } from '../social/socialData.js';
 import { drawCanvasSpeechBubble } from '../social/canvasSpeech.js';
@@ -55,6 +56,29 @@ const COMMUNITY_META = {
         shoes: { style: 'boots', color: '#1e293b' }
       }
     }
+  },
+  kita: {
+    id: 'kita',
+    npcId: 'kita_becker',
+    npcName: 'Erzieherin Frau Becker',
+    shortName: 'Frau Becker',
+    icon: '🧸',
+    role: 'Erzieherin in der Kita Sonnenschein',
+    title: '🧸 Kita „Sonnenschein“',
+    subtitle: 'Spiele & bastle mit den Kleinen, bring deine eigenen Kinder vorbei oder mach ein Kita-Praktikum!',
+    wallA: '#fff7ed',
+    wallB: '#ffedd5',
+    floorA: '#fffbeb',
+    floorB: '#fed7aa',
+    accent: '#f97316',
+    config: {
+      body: { height: 1.0, width: 1.0, faceId: 'face_6', hairId: 'hair_2', hairColor: '#b45309' },
+      clothes: {
+        top: { style: 'sparkle_top', color: '#f97316', stickers: [{ type: 'heart', x: 0, y: 0.45, scale: 1 }] },
+        pants: { style: 'jeans', color: '#334155' },
+        shoes: { style: 'sneakers', color: '#ffffff' }
+      }
+    }
   }
 };
 
@@ -63,6 +87,42 @@ const SHELTER_ANIMALS = [
   { id: 'mimi', name: 'Mimi', icon: '🐱', petRef: 'cat', x: 526, y: 214, sound: 'Miau! 💕', color: '#64748b' },
   { id: 'hoppel', name: 'Hoppel', icon: '🐰', petRef: 'bunny', x: 634, y: 214, sound: 'Hoppel! 🥕', color: '#e2e8f0' },
   { id: 'rex', name: 'Rex', icon: '🐕', petRef: { id: 'rex', name: 'Rex', species: 'dog', body: '#f59e0b', ear: '#b45309', accent: '#fef3c7', collar: '#38bdf8', say: 'Wau wau! 🦴' }, x: 742, y: 214, sound: 'Wau wau! 🦴', color: '#d97706' }
+];
+
+const KITA_KIDS = [
+  {
+    id: 'kita_leni',
+    name: 'Leni',
+    x: 410,
+    y: 232,
+    say: 'Schau mein hoher Turm! 🧱',
+    config: {
+      body: { height: 0.85, width: 0.95, faceId: 'face_6', hairId: 'hair_flower', hairColor: '#f59e0b' },
+      clothes: { top: { style: 'tshirt', color: '#ec4899', stickers: [] }, pants: { style: 'shorts', color: '#38bdf8' }, shoes: { style: 'sneakers', color: '#ffffff' } }
+    }
+  },
+  {
+    id: 'kita_benny',
+    name: 'Benny',
+    x: 520,
+    y: 232,
+    say: 'Hui, nochmal rutschen! 🛝',
+    config: {
+      body: { height: 0.85, width: 0.95, faceId: 'face_1', hairId: 'hair_1', hairColor: '#78350f' },
+      clothes: { top: { style: 'hoodie', color: '#10b981', stickers: [] }, pants: { style: 'jeans', color: '#1e3a8a' }, shoes: { style: 'sneakers', color: '#fbbf24' } }
+    }
+  },
+  {
+    id: 'kita_maja',
+    name: 'Maja',
+    x: 630,
+    y: 232,
+    say: 'Apfel schmeckt lecker! 🍎',
+    config: {
+      body: { height: 0.84, width: 0.94, faceId: 'face_2', hairId: 'hair_2', hairColor: '#1e293b' },
+      clothes: { top: { style: 'sparkle_top', color: '#a855f7', stickers: [] }, pants: { style: 'leggings', color: '#f472b6' }, shoes: { style: 'sneakers', color: '#ffffff' } }
+    }
+  }
 ];
 
 const SCHOOL_QUESTIONS = [
@@ -86,6 +146,7 @@ export function setupCommunityScreen(stateManager) {
 
   const modeSchoolBtn = document.getElementById('communityModeSchoolBtn');
   const modeShelterBtn = document.getElementById('communityModeShelterBtn');
+  const modeKitaBtn = document.getElementById('communityModeKitaBtn');
   const quickActionsEl = document.getElementById('communityQuickActions');
   const praktikumBoxEl = document.getElementById('communityPraktikumBox');
 
@@ -98,7 +159,7 @@ export function setupCommunityScreen(stateManager) {
   const backTownBtn = document.getElementById('communityBackTownBtn');
   const toHomeBtn = document.getElementById('communityToHomeBtn');
 
-  let activeMode = 'school'; // 'school' | 'shelter'
+  let activeMode = 'school'; // 'school' | 'shelter' | 'kita'
   let rafId = null;
   let animFrame = 0;
   let toastTimer = null;
@@ -109,6 +170,11 @@ export function setupCommunityScreen(stateManager) {
   let questionIdx = 0;
   let caredAnimals = new Set();
   const animalBubbles = new Map();
+  let kitaPlayDone = false;
+  let kitaSnackDone = false;
+  let kitaNapDone = false;
+  const childBubbles = new Map();
+  let kitaPlayerChildSpots = [];
 
   const player = {
     x: 118,
@@ -187,7 +253,9 @@ export function setupCommunityScreen(stateManager) {
     walkToTask: (stepIndex, _step, cb) => {
       const spots = activeMode === 'school'
         ? [{ x: 465, y: 292 }, { x: 640, y: 298 }, { x: 740, y: 292 }]
-        : [{ x: 425, y: 292 }, { x: 580, y: 296 }, { x: 725, y: 292 }];
+        : activeMode === 'kita'
+          ? [{ x: 725, y: 292 }, { x: 455, y: 295 }, { x: 580, y: 298 }]
+          : [{ x: 425, y: 292 }, { x: 580, y: 296 }, { x: 725, y: 292 }];
       const spot = spots[stepIndex % spots.length] || { x: 520, y: 295 };
       navigateInRoom(spot.x, spot.y, () => {
         player.pose = 'work';
@@ -196,7 +264,12 @@ export function setupCommunityScreen(stateManager) {
       });
     },
     onGoOutdoor: (placeId) => {
-      stateManager.setState('TOWN', { from: placeId === 'shelter' ? 'COMMUNITY_SHELTER' : 'COMMUNITY_SCHOOL' });
+      const fromKey = placeId === 'shelter'
+        ? 'COMMUNITY_SHELTER'
+        : placeId === 'kita'
+          ? 'COMMUNITY_KITA'
+          : 'COMMUNITY_SCHOOL';
+      stateManager.setState('TOWN', { from: fromKey });
     },
     onNpcSpeak: (msg, dur) => {
       npc.speechText = msg;
@@ -350,6 +423,80 @@ export function setupCommunityScreen(stateManager) {
     });
   }
 
+  function doKitaPlay() {
+    navigateInRoom(470, 294, () => {
+      player.facing = 1;
+      player.pose = 'work';
+      player.poseTimer = 26;
+      KITA_KIDS.forEach((k) => childBubbles.set(k.id, { text: k.say, timer: 135 }));
+      FamilyManager.getChildrenAtKita().forEach((c) => {
+        FamilyManager.careForChild(c.id, 'play');
+        childBubbles.set(c.id, { text: 'Juhu, Bauklötze! 🧱', timer: 135 });
+      });
+      if (!kitaPlayDone) {
+        kitaPlayDone = true;
+        ShopManager.addCoins(1);
+        ShopManager.recordProgress(0, 1);
+        window.dispatchEvent(new CustomEvent('runner:coins-updated'));
+        updateHeaderStats();
+        npc.speechText = 'Toll gebaut mit den Kindern! +1 🪙';
+        npc.speechTimer = 140;
+        showToast('🎨 Du bastelst & baust mit den Kita-Kindern! +1 🪙 & +XP!', 'success');
+      } else {
+        showToast('🧱 Die Türme in der Spielecke werden immer höher!', 'info');
+      }
+      renderQuickActions();
+    });
+  }
+
+  function doKitaSnack() {
+    navigateInRoom(725, 294, () => {
+      player.facing = 1;
+      player.pose = 'harvest';
+      player.poseTimer = 26;
+      KITA_KIDS.forEach((k) => childBubbles.set(k.id, { text: 'Mhm, Obst! 🍓', timer: 130 }));
+      FamilyManager.getChildrenAtKita().forEach((c) => {
+        FamilyManager.careForChild(c.id, 'feed');
+        FamilyManager.careForChild(c.id, 'drink');
+        childBubbles.set(c.id, { text: 'Lecker Obst & Wasser! 🍎', timer: 135 });
+      });
+      if (!kitaSnackDone) {
+        kitaSnackDone = true;
+        ShopManager.recordProgress(0, 1);
+        npc.speechText = 'Danke für die gesunde Obstpause! 🍎';
+        npc.speechTimer = 140;
+        showToast('🍓 Alle Kita-Kinder genießen Obst & Wasser (+XP)!', 'success');
+      } else {
+        showToast('🍎 Alle Becher und Obstteller sind gut gefüllt!', 'info');
+      }
+      renderQuickActions();
+    });
+  }
+
+  function doKitaNap() {
+    navigateInRoom(580, 298, () => {
+      player.facing = 1;
+      player.pose = 'pet';
+      player.poseTimer = 26;
+      KITA_KIDS.forEach((k) => childBubbles.set(k.id, { text: 'Zzz… gemütlich 😴', timer: 130 }));
+      FamilyManager.getChildrenAtKita().forEach((c) => {
+        FamilyManager.careForChild(c.id, 'sleep');
+        FamilyManager.careForChild(c.id, 'cuddle');
+        childBubbles.set(c.id, { text: 'Schön ausgeruht! 💤', timer: 135 });
+      });
+      if (!kitaNapDone) {
+        kitaNapDone = true;
+        ShopManager.recordProgress(0, 1);
+        npc.speechText = 'Wie friedlich in der Kuschelecke! 🌙';
+        npc.speechTimer = 140;
+        showToast('😴 Kuschel- & Mittagsruhe in der Kita (+XP)!', 'success');
+      } else {
+        showToast('🛏️ Alle Kinder sind frisch ausgeruht!', 'info');
+      }
+      renderQuickActions();
+    });
+  }
+
   function renderQuickActions() {
     if (!quickActionsEl) return;
     if (activeMode === 'school') {
@@ -365,6 +512,68 @@ export function setupCommunityScreen(stateManager) {
       quickActionsEl.querySelector('#schoolBoardBtn')?.addEventListener('click', doSchoolBoard);
       quickActionsEl.querySelector('#schoolReadBtn')?.addEventListener('click', doSchoolRead);
       quickActionsEl.querySelector('#schoolBellBtn')?.addEventListener('click', doSchoolBell);
+    } else if (activeMode === 'kita') {
+      const myChildren = FamilyManager.getChildren();
+      quickActionsEl.innerHTML = `
+        <div class="praktikum-chip-row">
+          <button type="button" id="kitaPlayBtn" class="btn btn-small ${kitaPlayDone ? 'btn-home' : 'btn-primary'}">
+            ${kitaPlayDone ? '✅ Gespielt (+1 🪙)' : '🎨 Basteln &amp; Bauklötze'}
+          </button>
+          <button type="button" id="kitaSnackBtn" class="btn btn-small btn-secondary">
+            ${kitaSnackDone ? '✅ Obstpause' : '🍓 Obstpause für alle'}
+          </button>
+          <button type="button" id="kitaNapBtn" class="btn btn-small btn-secondary">
+            ${kitaNapDone ? '✅ Ausgeruht' : '😴 Mittagsruhe'}
+          </button>
+        </div>
+        <div class="kita-family-bar" data-role="kitaChildrenRow"></div>
+      `;
+      quickActionsEl.querySelector('#kitaPlayBtn')?.addEventListener('click', doKitaPlay);
+      quickActionsEl.querySelector('#kitaSnackBtn')?.addEventListener('click', doKitaSnack);
+      quickActionsEl.querySelector('#kitaNapBtn')?.addEventListener('click', doKitaNap);
+
+      const childRow = quickActionsEl.querySelector('[data-role="kitaChildrenRow"]');
+      if (childRow) {
+        if (myChildren.length === 0) {
+          const hintBtn = document.createElement('button');
+          hintBtn.type = 'button';
+          hintBtn.className = 'btn btn-small btn-secondary';
+          hintBtn.textContent = '👶 Eigenes Kind / Adoption (im Haus)';
+          hintBtn.addEventListener('click', () => stateManager.setState('HOME', { room: 'living_room' }));
+          childRow.appendChild(hintBtn);
+        } else {
+          myChildren.forEach((child) => {
+            const atKita = child.location === 'kita';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `praktikum-choice-btn${atKita ? ' active' : ''}`;
+            btn.textContent = atKita
+              ? `🏡 ${child.name} abholen`
+              : `🧸 ${child.name} in Kita bringen`;
+            btn.addEventListener('click', () => {
+              const nextLoc = atKita ? 'home' : 'kita';
+              FamilyManager.setChildLocation(child.id, nextLoc);
+              childBubbles.set(child.id, {
+                text: nextLoc === 'kita' ? 'Hurra, Kita-Tag! 🧸' : 'Ab nach Hause! 🏡',
+                timer: 135
+              });
+              npc.speechText = nextLoc === 'kita'
+                ? `Willkommen ${child.name}! Wir passen gut auf! ❤️`
+                : `Bis morgen, ${child.name}! 👋`;
+              npc.speechTimer = 140;
+              showToast(
+                nextLoc === 'kita'
+                  ? `🧸 ${child.name} spielt jetzt fröhlich in der Kita „Sonnenschein“!`
+                  : `🏡 Du hast ${child.name} wieder für zu Hause abgeholt!`,
+                'success'
+              );
+              renderQuickActions();
+              talkPanel.refresh();
+            });
+            childRow.appendChild(btn);
+          });
+        }
+      }
     } else {
       quickActionsEl.innerHTML = `
         <button type="button" id="shelterFeedAllBtn" class="btn btn-small btn-primary">🥣 Alle Tierchen füttern &amp; streicheln</button>
@@ -395,6 +604,20 @@ export function setupCommunityScreen(stateManager) {
         kind: activeMode
       }
     ];
+    if (activeMode === 'kita') {
+      FamilyManager.getChildrenAtKita().forEach((c) => {
+        list.push({
+          id: `child_${c.id}`,
+          childId: c.id,
+          name: c.name,
+          icon: c.ageGroup === 'baby' ? '👶' : '🧒',
+          role: 'Dein Kind in der Kita',
+          type: 'person',
+          kind: 'child',
+          childData: c
+        });
+      });
+    }
     const rm = SocialManager.getRoommate();
     if (rm) {
       list.push({
@@ -428,17 +651,21 @@ export function setupCommunityScreen(stateManager) {
       if (target.id === getMeta().npcId) {
         npc.speechText = '💭 …';
         npc.speechTimer = 90;
+      } else if (target.kind === 'child' && target.childId) {
+        childBubbles.set(target.childId, { text: '💭 …', timer: 90 });
       }
       const res = await askPersonAI(target, phrase, {
-        scene: activeMode === 'school' ? 'school' : 'animal_shelter'
+        scene: activeMode === 'school' ? 'school' : activeMode === 'kita' ? 'kita' : 'animal_shelter'
       });
       if (!res.ok) {
-        talkPanel.refresh(`⚠️ ${target.name} konnte nicht antworten (${res.error})`);
+        talkPanel.refresh(`💬 ${target.name} lächelt dich freundlich an.`);
         return;
       }
       if (target.id === getMeta().npcId) {
         npc.speechText = res.bubble;
         npc.speechTimer = 175;
+      } else if (target.kind === 'child' && target.childId) {
+        childBubbles.set(target.childId, { text: res.bubble, timer: 175 });
       }
       talkPanel.refresh(`${target.icon} ${target.name}: „${res.reply}“`);
       if (statusEl) statusEl.textContent = `💬 ${target.name}: „${res.reply}“`;
@@ -457,21 +684,26 @@ export function setupCommunityScreen(stateManager) {
 
   function switchMode(mode) {
     praktikumCtrl.reset();
-    activeMode = mode === 'shelter' ? 'shelter' : 'school';
+    activeMode = mode === 'shelter' ? 'shelter' : mode === 'kita' ? 'kita' : 'school';
     const meta = getMeta();
     if (titleEl) titleEl.textContent = meta.title;
     if (subtitleEl) subtitleEl.textContent = meta.subtitle;
     if (modeSchoolBtn) modeSchoolBtn.classList.toggle('active', activeMode === 'school');
     if (modeShelterBtn) modeShelterBtn.classList.toggle('active', activeMode === 'shelter');
+    if (modeKitaBtn) modeKitaBtn.classList.toggle('active', activeMode === 'kita');
 
     npc.speechText = activeMode === 'school'
       ? 'Willkommen in der Schule! Lust auf ein Praktikum?'
-      : 'Hallo im Tierheim! Möchtest du ein Praktikum absprechen?';
+      : activeMode === 'kita'
+        ? 'Willkommen in der Kita Sonnenschein! 🧸'
+        : 'Hallo im Tierheim! Möchtest du ein Praktikum absprechen?';
     npc.speechTimer = 145;
     if (statusEl) {
       statusEl.textContent = activeMode === 'school'
         ? 'Willkommen in der 🏫 Schule! Sprich mit Frau Sommer dein Praktikum ab oder löse die Tafel.'
-        : 'Willkommen im 🐶 Tierheim! Streichle die Tiere oder sprich mit Leo ein Praktikum ab.';
+        : activeMode === 'kita'
+          ? 'Willkommen in der 🧸 Kita „Sonnenschein“! Spiel mit den Kindern, bring dein Kind vorbei oder mach ein Praktikum.'
+          : 'Willkommen im 🐶 Tierheim! Streichle die Tiere oder sprich mit Leo ein Praktikum ab.';
     }
     renderQuickActions();
     praktikumCtrl.render();
@@ -480,11 +712,21 @@ export function setupCommunityScreen(stateManager) {
 
   if (modeSchoolBtn) modeSchoolBtn.addEventListener('click', () => switchMode('school'));
   if (modeShelterBtn) modeShelterBtn.addEventListener('click', () => switchMode('shelter'));
+  if (modeKitaBtn) modeKitaBtn.addEventListener('click', () => switchMode('kita'));
+
+  function exitToTown() {
+    const fromKey = activeMode === 'shelter'
+      ? 'COMMUNITY_SHELTER'
+      : activeMode === 'kita'
+        ? 'COMMUNITY_KITA'
+        : 'COMMUNITY_SCHOOL';
+    stateManager.setState('TOWN', { from: fromKey });
+  }
 
   if (actionBtn) {
     actionBtn.addEventListener('click', () => {
       if (player.x <= 105 && player.y <= 295) {
-        stateManager.setState('TOWN', { from: activeMode === 'shelter' ? 'COMMUNITY_SHELTER' : 'COMMUNITY_SCHOOL' });
+        exitToTown();
         return;
       }
       navigateInRoom(225, 295, () => {
@@ -495,9 +737,7 @@ export function setupCommunityScreen(stateManager) {
   }
 
   if (backTownBtn) {
-    backTownBtn.addEventListener('click', () => {
-      stateManager.setState('TOWN', { from: activeMode === 'shelter' ? 'COMMUNITY_SHELTER' : 'COMMUNITY_SCHOOL' });
-    });
+    backTownBtn.addEventListener('click', exitToTown);
   }
 
   if (toHomeBtn) {
@@ -514,9 +754,7 @@ export function setupCommunityScreen(stateManager) {
 
       // Exit door left
       if (cx <= 95 && cy >= 85 && cy <= 265) {
-        navigateInRoom(72, 278, () => {
-          stateManager.setState('TOWN', { from: activeMode === 'shelter' ? 'COMMUNITY_SHELTER' : 'COMMUNITY_SCHOOL' });
-        });
+        navigateInRoom(72, 278, exitToTown);
         return;
       }
 
@@ -540,6 +778,38 @@ export function setupCommunityScreen(stateManager) {
         }
         if (cx >= 725 && cx <= 810 && cy <= 180) {
           doSchoolBell();
+          return;
+        }
+      } else if (activeMode === 'kita') {
+        const hitMyChild = kitaPlayerChildSpots.find((s) => Math.abs(cx - s.x) <= 32 && Math.abs(cy - (s.y - 26)) <= 44);
+        if (hitMyChild) {
+          navigateInRoom(hitMyChild.x, 304, () => {
+            player.pose = 'pet';
+            player.poseTimer = 26;
+            FamilyManager.careForChild(hitMyChild.child.id, 'cuddle');
+            childBubbles.set(hitMyChild.child.id, { text: 'Hab dich lieb! ❤️', timer: 130 });
+            spawnFX('#f97316', hitMyChild.x, hitMyChild.y - 30, 8);
+            talkPanel.selectTarget(`child_${hitMyChild.child.id}`, `🤗 Du knuddelst ${hitMyChild.child.name} liebevoll!`);
+          });
+          return;
+        }
+        const hitNpcKid = KITA_KIDS.find((k) => Math.abs(cx - k.x) <= 34 && cy >= 150 && cy <= 265);
+        if (hitNpcKid) {
+          navigateInRoom(hitNpcKid.x, 295, () => {
+            player.pose = 'talk';
+            player.poseTimer = 24;
+            childBubbles.set(hitNpcKid.id, { text: hitNpcKid.say, timer: 135 });
+            spawnFX('#fb923c', hitNpcKid.x, hitNpcKid.y - 28, 6);
+            showToast(`🧸 ${hitNpcKid.name}: „${hitNpcKid.say}“`, 'info');
+          });
+          return;
+        }
+        if (cx >= 675 && cx <= 815 && cy <= 255) {
+          doKitaSnack();
+          return;
+        }
+        if (cx >= 350 && cx <= 660 && cy >= 245 && cy <= 355) {
+          doKitaPlay();
           return;
         }
       } else {
@@ -637,6 +907,10 @@ export function setupCommunityScreen(stateManager) {
       b.timer -= 1;
       if (b.timer <= 0) animalBubbles.delete(k);
     });
+    childBubbles.forEach((b, k) => {
+      b.timer -= 1;
+      if (b.timer <= 0) childBubbles.delete(k);
+    });
   }
 
   function drawScene() {
@@ -698,7 +972,7 @@ export function setupCommunityScreen(stateManager) {
     ctx.roundRect(164, 162, 166, 16, [8]);
     ctx.fill();
     ctx.font = '22px sans-serif';
-    ctx.fillText(activeMode === 'school' ? '🍎 📚' : '🐾 🥣', 247, 212);
+    ctx.fillText(activeMode === 'school' ? '🍎 📚' : activeMode === 'kita' ? '🧸 🎨' : '🐾 🥣', 247, 212);
 
     ctx.fillStyle = meta.accent;
     ctx.beginPath();
@@ -706,7 +980,15 @@ export function setupCommunityScreen(stateManager) {
     ctx.fill();
     ctx.font = '800 10.5px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(activeMode === 'school' ? '👩‍🏫 Lehrer-Pult' : '🐾 Empfang & Pflege', 248, 135);
+    ctx.fillText(
+      activeMode === 'school'
+        ? '👩‍🏫 Lehrer-Pult'
+        : activeMode === 'kita'
+          ? '🧸 Kita-Leitung'
+          : '🐾 Empfang & Pflege',
+      248,
+      135
+    );
 
     if (activeMode === 'school') {
       // Green Chalkboard
@@ -777,6 +1059,137 @@ export function setupCommunityScreen(stateManager) {
       ctx.font = '800 10px "Plus Jakarta Sans", sans-serif';
       ctx.fillStyle = '#92400e';
       ctx.fillText('🔔 Glocke', 765, 148);
+    } else if (activeMode === 'kita') {
+      // Kita Sonnenschein Playroom Interior
+      // Bunting garlands on top wall
+      const garlandCols = ['#f97316', '#f43f5e', '#10b981', '#38bdf8', '#fbbf24'];
+      for (let gx = 365; gx <= 795; gx += 34) {
+        ctx.fillStyle = garlandCols[Math.floor((gx - 365) / 34) % garlandCols.length];
+        ctx.beginPath();
+        ctx.moveTo(gx, 44);
+        ctx.lineTo(gx + 26, 44);
+        ctx.lineTo(gx + 13, 66);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Cozy rainbow sun wall mural
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(445, 126, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = '800 12px "Outfit", sans-serif';
+      ctx.fillStyle = '#c2410c';
+      ctx.fillText('🌞 KITA SONNENSCHEIN', 485, 86);
+
+      // Colorful Soft Play Rug
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.roundRect(352, 268, 304, 88, [22]);
+      ctx.fill();
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // Toy blocks & mini slide
+      ctx.fillStyle = '#f43f5e';
+      ctx.fillRect(374, 294, 18, 18);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(394, 294, 18, 18);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(384, 276, 18, 18);
+
+      // Nap mats in back right
+      [690, 748].forEach((nx) => {
+        ctx.fillStyle = '#bae6fd';
+        ctx.beginPath();
+        ctx.roundRect(nx, 278, 44, 62, [10]);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(nx + 6, 284, 32, 14, [6]);
+        ctx.fill();
+      });
+
+      // Snack & Craft Table (right)
+      ctx.fillStyle = '#fed7aa';
+      ctx.beginPath();
+      ctx.roundRect(682, 178, 124, 52, [12]);
+      ctx.fill();
+      ctx.strokeStyle = '#ea580c';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.font = '18px sans-serif';
+      ctx.fillText('🍎 🍌 🥤 🖍️', 744, 204);
+      ctx.fillStyle = '#ea580c';
+      ctx.beginPath();
+      ctx.roundRect(692, 144, 104, 22, [10]);
+      ctx.fill();
+      ctx.font = '800 10px "Plus Jakarta Sans", sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('🍓 Obst- & Basteltisch', 744, 155);
+
+      // NPC Kita Children
+      KITA_KIDS.forEach((kid, idx) => {
+        ctx.save();
+        ctx.translate(kid.x, kid.y);
+        ctx.scale(0.62, 0.62);
+        renderCharacter(ctx, 0, 0, kid.config, {
+          frame: animFrame + idx * 17,
+          pose: 'idle',
+          facing: -1
+        });
+        ctx.restore();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(kid.x - 28, kid.y + 8, 56, 16, [8]);
+        ctx.fill();
+        ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = '#c2410c';
+        ctx.fillText(`🧸 ${kid.name}`, kid.x, kid.y + 16);
+
+        const kb = childBubbles.get(kid.id);
+        if (kb && kb.timer > 0) {
+          drawCanvasSpeechBubble(ctx, kid.x, kid.y - 68, kb.text, { accent: '#f97316', maxX: w - 8 });
+        }
+      });
+
+      // Player's Own / Adopted Children brought to Kita!
+      kitaPlayerChildSpots = [];
+      FamilyManager.getChildrenAtKita().forEach((child, idx) => {
+        const cx = 415 + idx * 78;
+        const cy = 324 + (idx % 2) * 16;
+        const cScale = child.ageGroup === 'baby' ? 0.5 : child.ageGroup === 'toddler' ? 0.56 : 0.62;
+        const cfg = buildChildCharConfig(child);
+        kitaPlayerChildSpots.push({ child, x: cx, y: cy });
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(cScale, cScale);
+        renderCharacter(ctx, 0, 0, cfg, {
+          frame: animFrame + idx * 21,
+          pose: Math.sin((animFrame + idx * 15) * 0.06) > 0.4 ? 'walk' : 'idle',
+          facing: idx % 2 === 0 ? 1 : -1
+        });
+        ctx.restore();
+
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath();
+        ctx.roundRect(cx - 34, cy + 8, 68, 17, [8]);
+        ctx.fill();
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = '#9a3412';
+        ctx.fillText(`💛 ${child.name}`, cx, cy + 16.5);
+
+        const cb = childBubbles.get(child.id);
+        if (cb && cb.timer > 0) {
+          drawCanvasSpeechBubble(ctx, cx, cy - 66, cb.text, { accent: '#ec4899', maxX: w - 8 });
+        }
+      });
     } else {
       // Tierheim Cozy Pens for 4 Animals
       SHELTER_ANIMALS.forEach((a) => {
@@ -890,11 +1303,19 @@ export function setupCommunityScreen(stateManager) {
   }
 
   function enterCommunity(payload = {}) {
-    activeMode = payload.placeType === 'shelter' ? 'shelter' : 'school';
+    activeMode = payload.placeType === 'shelter'
+      ? 'shelter'
+      : payload.placeType === 'kita'
+        ? 'kita'
+        : 'school';
     boardSolved = false;
     bookRead = false;
+    kitaPlayDone = false;
+    kitaSnackDone = false;
+    kitaNapDone = false;
     caredAnimals = new Set();
     animalBubbles.clear();
+    childBubbles.clear();
     player.x = 118;
     player.y = 332;
     player.facing = 1;
@@ -923,6 +1344,13 @@ export function setupCommunityScreen(stateManager) {
   window.addEventListener('runner:coins-updated', () => {
     if (stateManager.getState() === 'COMMUNITY') {
       updateHeaderStats();
+    }
+  });
+
+  window.addEventListener('runner:family-updated', () => {
+    if (stateManager.getState() === 'COMMUNITY') {
+      renderQuickActions();
+      talkPanel.refresh();
     }
   });
 

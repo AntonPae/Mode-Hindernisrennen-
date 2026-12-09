@@ -421,6 +421,7 @@
           <span class="supply-pill">🩺 Medizin: <strong id="homeMedCountVal">4</strong></span>
           <span id="homeHealthPill" class="supply-pill health-pill">❤️ Fit &amp; Gesund</span>
           <span id="homeRoommatePill" class="supply-pill roommate-pill hidden">🏡 Mitbewohner/in</span>
+          <span id="homeChildrenPill" class="supply-pill family-pill">👶 Kinder: <strong id="homeChildrenCountVal">0</strong></span>
           <button type="button" id="openEarnHomeBtn" class="btn btn-earn">💰 Geld verdienen</button>
           <button type="button" id="homeMailboxBtn" class="btn btn-mailbox">📬 Briefkasten</button>
         </div>
@@ -501,6 +502,18 @@
               <button type="button" id="rmSleepBtn" class="btn btn-small btn-care">😴 Schlafen</button>
               <button type="button" id="rmHealBtn" class="btn btn-small btn-care">🍵 Pflegen</button>
             </div>
+          </div>
+
+          <!-- Kinder & Familie Card -->
+          <div id="homeChildrenCard" class="roommate-life-card family-children-card">
+            <div class="roommate-life-head">
+              <div class="roommate-life-title">
+                <strong>👨‍👩‍👧 Familie &amp; Kinder</strong>
+                <span id="familySummaryBadge" class="rm-status-badge">Noch kein Kind</span>
+              </div>
+              <button type="button" id="openFamilyModalBtn" class="btn btn-small btn-primary">👶 Kind / Adoption</button>
+            </div>
+            <div id="homeChildrenList" class="family-children-list"></div>
           </div>
 
           <div class="ice-menu-header">
@@ -939,6 +952,7 @@
           <div class="ice-station-tabs">
             <button type="button" id="communityModeSchoolBtn" class="home-tab-btn active">🏫 Schule</button>
             <button type="button" id="communityModeShelterBtn" class="home-tab-btn">🐶 Tierheim</button>
+            <button type="button" id="communityModeKitaBtn" class="home-tab-btn">🧸 Kita</button>
           </div>
           <div id="communityQuickActions" class="community-quick-actions"></div>
           <div id="communityPraktikumBox" class="station-praktikum-box"></div>
@@ -957,7 +971,7 @@
           <span class="bank-pill">🏦 Bank: <strong data-bank-val>0</strong></span>
           <span class="debt-pill hidden">💸 Schulden: <strong data-debt-val>0</strong></span>
           <span class="level-pill">🏆 Level <strong id="leisureLevelVal">1</strong></span>
-          <span class="supply-pill">🎪 Vereine: <strong id="leisureClubCountVal">0/3</strong></span>
+          <span class="supply-pill">🎪 Vereine: <strong id="leisureClubCountVal">0/4</strong></span>
         </div>
         <div id="leisureToast" class="shop-toast hidden"></div>
       </header>
@@ -966,7 +980,7 @@
         <div class="ice-stage-column">
           <div class="home-canvas-card ice-stage-card">
             <div class="home-task-banner">
-              <span id="leisureStatusText">Lauf zu einer Kletteranlage und drück ▲ Hoch oder klick direkt auf die Wand zum Klettern!</span>
+              <span id="leisureStatusText">Lauf zu einer Baum-Kletteranlage im Wald oder drück ▲ Hoch!</span>
             </div>
             <canvas id="leisureCanvas" width="860" height="470"></canvas>
             <div class="home-walk-pad">
@@ -987,10 +1001,10 @@
 
         <aside class="ice-menu-column leisure-side-column">
           <div class="ice-station-tabs leisure-zone-tabs">
-            <button type="button" id="leisureZoneClimbingBtn" class="home-tab-btn active">🧗 Kletterpark</button>
+            <button type="button" id="leisureZoneClimbingBtn" class="home-tab-btn active">🌲 Baum-Kletterpark</button>
             <button type="button" id="leisureZonePoolBtn" class="home-tab-btn">🏊 Schwimmbad</button>
             <button type="button" id="leisureZonePlaygroundBtn" class="home-tab-btn">🏰 Hüpfburgen &amp; Spielplatz</button>
-            <button type="button" id="leisureZoneClubBtn" class="home-tab-btn">🎪 Freizeit-Vereine</button>
+            <button type="button" id="leisureZoneClubBtn" class="home-tab-btn">🎪 Freizeitvereine</button>
           </div>
           <div id="leisureQuickActions" class="community-quick-actions leisure-quick-actions"></div>
           <div class="ice-menu-header">
@@ -1064,6 +1078,49 @@
             <button id="homeReturnBtn" class="btn btn-home">🏡 Zum Haus &amp; Garten</button>
             <button id="editorReturnBtn" class="btn btn-secondary">👗 Charakter &amp; Kleiderschrank</button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Familie & Kinder Modal (Eigenes Kind oder Adoption) -->
+    <div id="family-modal" class="modal hidden">
+      <div class="earn-modal-content family-modal-content">
+        <div class="earn-modal-header">
+          <div>
+            <h2>👨‍👩‍👧 Familie gründen · Eigenes Kind oder Adoption</h2>
+            <p class="family-modal-sub">Maximal 4 Kinder können bei dir aufwachsen und in die 🧸 Kita „Sonnenschein“ gehen!</p>
+          </div>
+          <button type="button" id="closeFamilyModalBtn" class="btn btn-small btn-secondary" aria-label="Familien-Fenster schließen">✖</button>
+        </div>
+        <div id="familyModalToast" class="shop-toast hidden"></div>
+        <div class="earn-tabs">
+          <button type="button" id="familyTabOwnBtn" class="earn-tab-btn active">👶 Eigenes Kind bekommen</button>
+          <button type="button" id="familyTabAdoptBtn" class="earn-tab-btn">🤝 Kind adoptieren</button>
+        </div>
+        <div id="familyOwnPane" class="earn-tab-body family-tab-pane">
+          <div class="family-form-grid">
+            <label class="family-field">
+              <span>Vorname des Kindes</span>
+              <input type="text" id="familyOwnNameInput" class="hs-name-input" maxlength="20" placeholder="z. B. Emil, Leni, Mia…" />
+            </label>
+            <label class="family-field">
+              <span>Alter</span>
+              <select id="familyOwnAgeSelect" class="hs-name-input">
+                <option value="baby">👶 Baby</option>
+                <option value="toddler" selected>🧒 Kleinkind</option>
+                <option value="kita">🎒 Kita-Kind</option>
+              </select>
+            </label>
+          </div>
+          <div class="family-field">
+            <span>Aussehen &amp; Outfit wählen</span>
+            <div id="familyAppearanceGrid" class="family-appearance-grid"></div>
+          </div>
+          <button type="button" id="familyConfirmOwnBtn" class="btn btn-primary btn-large">💖 Kind herzlich willkommen heißen!</button>
+        </div>
+        <div id="familyAdoptPane" class="earn-tab-body family-tab-pane hidden">
+          <p class="family-modal-sub">Diese Kinder wünschen sich ein liebevolles Zuhause in Traumstadt:</p>
+          <div id="familyAdoptGrid" class="family-adopt-grid"></div>
         </div>
       </div>
     </div>
