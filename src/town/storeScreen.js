@@ -2356,8 +2356,8 @@ export function setupStoreScreen(stateManager) {
       ctx.textAlign = 'center';
       ctx.fillText('🛵  🏍️  🛺', x, 126);
     } else {
-      drawVehicleVector(ctx, 'compact_car', x - 24, 208, animFrame, false, 1, 0.64);
-      drawVehicleVector(ctx, 'sportscar', x + 26, 208, animFrame, false, -1, 0.64);
+      drawVehicleVector(ctx, 'compact_car', x - 27, 208, animFrame, false, 1, 0.45);
+      drawVehicleVector(ctx, 'sportscar', x + 28, 208, animFrame, false, -1, 0.45);
       ctx.font = '15px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('🚗  🚙  🏎️', x, 126);

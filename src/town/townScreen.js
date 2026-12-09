@@ -12,7 +12,7 @@ import {
 } from '../social/socialData.js';
 import { drawCanvasSpeechBubble } from '../social/canvasSpeech.js';
 import { mountTalkPanel } from '../social/talkPanel.js';
-import { drawMountVector, drawPlayerWithTransport, drawVehicleVector, getTransportMeta } from './transportRenderer.js';
+import { drawMountVector, drawPlayerWithTransport, drawVehicleVector, getCompanionRideOffsets, getTransportMeta, isCarVariant } from './transportRenderer.js';
 import { BankManager } from '../economy/bankData.js';
 import { FestivalManager } from './festivalData.js';
 import { FleamarketManager } from './fleamarketData.js';
@@ -27,6 +27,10 @@ const STREET_START_X = 1170;
 
 const SIDEWALK_MIN_Y = 256;
 const SIDEWALK_MAX_Y = 286;
+const ROAD_MIN_Y = 314;
+const ROAD_MAX_Y = 384;
+const ROAD_LANE_LEFT_Y = 328;
+const ROAD_LANE_RIGHT_Y = 374;
 const LOWER_WALK_MIN_Y = 400;
 const LOWER_WALK_MAX_Y = 434;
 const GARDEN_PATH_MIN_Y = 286;
@@ -784,9 +788,38 @@ export function setupTownScreen(stateManager) {
     return Boolean(tr?.allowRoad);
   }
 
+  function isDrivingCar() {
+    const tr = getTransportMeta(HomeManager.getActiveTransport());
+    return isCarVariant(tr);
+  }
+
+  function putCarOnStreet() {
+    if (!isDrivingCar()) return;
+    if (player.x < STREET_START_X + 20) {
+      player.x = STREET_START_X + 45;
+      player.y = ROAD_LANE_RIGHT_Y;
+      player.facing = 1;
+      player.waypoints = [];
+    } else if (player.y < ROAD_MIN_Y || player.y > ROAD_MAX_Y) {
+      player.y = player.facing < 0 ? ROAD_LANE_LEFT_Y : ROAD_LANE_RIGHT_Y;
+    }
+  }
+
   function snapToTownPath(tx, ty) {
     let x = Math.max(48, Math.min(WORLD_WIDTH - 48, tx));
     let y = Math.max(SIDEWALK_MIN_Y, Math.min(LOWER_WALK_MAX_Y, ty));
+
+    if (isDrivingCar()) {
+      x = Math.max(STREET_START_X + 24, Math.min(WORLD_WIDTH - 48, tx));
+      if (ty < ROAD_MIN_Y) {
+        y = ROAD_LANE_LEFT_Y;
+      } else if (ty > ROAD_MAX_Y) {
+        y = ROAD_LANE_RIGHT_Y;
+      } else {
+        y = Math.max(ROAD_MIN_Y, Math.min(ROAD_MAX_Y, ty));
+      }
+      return { x, y };
+    }
 
     if (x > GARDEN_LEFT_X + 8 && x < GARDEN_RIGHT_X - 8) {
       // Garden area: allow upper sidewalk OR garden stone path
@@ -806,7 +839,7 @@ export function setupTownScreen(stateManager) {
     }
 
     if (x >= STREET_START_X) {
-      // Motorized street vehicles can drive directly along the asphalt road as well as sidewalks!
+      // Motorized street vehicles (e.g. moped/motorcycle/quad) can drive along the asphalt road as well as sidewalks!
       if (canDriveStreetRoad()) {
         y = Math.max(SIDEWALK_MIN_Y, Math.min(LOWER_WALK_MAX_Y, y));
         return { x, y };
@@ -832,6 +865,18 @@ export function setupTownScreen(stateManager) {
   }
 
   function navigateInTown(tx, ty, pendingPlace = null, pendingCallback = null) {
+    if (isDrivingCar() && tx < STREET_START_X) {
+      if (pendingPlace || pendingCallback) {
+        // Park at the end of the shopping street and hop out to walk into the residential area
+        HomeManager.setActiveTransport(null, null);
+        renderTransportBar();
+        if (statusEl) statusEl.textContent = '🚗 Am Straßenrand geparkt & ausgestiegen – du läufst ins Wohnviertel!';
+      } else {
+        // Keep car smoothly on the shopping street
+        tx = STREET_START_X + 26;
+      }
+    }
+
     const dest = snapToTownPath(tx, ty);
     const clampedX = dest.x;
     const clampedY = dest.y;
@@ -910,10 +955,15 @@ export function setupTownScreen(stateManager) {
         } else {
           HomeManager.setActiveTransport(kind, id);
           const meta = getTransportMeta({ kind, id });
+          if (isCarVariant(meta)) {
+            putCarOnStreet();
+          }
           if (statusEl) {
-            statusEl.textContent = meta?.allowRoad
-              ? `${label}: Du kannst jetzt sogar über die Einkaufsstraße düsen! 🛣️`
-              : `${label}: Du saust jetzt schneller durch Traumstadt!`;
+            statusEl.textContent = isCarVariant(meta)
+              ? `${label}: Du sitzt jetzt auf der Stadt-Straße und kannst losfahren! 🛣️`
+              : meta?.allowRoad
+                ? `${label}: Du kannst jetzt sogar über die Einkaufsstraße düsen! 🛣️`
+                : `${label}: Du saust jetzt schneller durch Traumstadt!`;
           }
         }
         renderTransportBar();
@@ -924,6 +974,35 @@ export function setupTownScreen(stateManager) {
     addBtn('🚶 Zu Fuß', null, null, !active);
     mounts.forEach((m) => addBtn(`${m.icon} ${m.name}`, 'mount', m.id, active?.kind === 'mount' && active?.id === m.id));
     vehicles.forEach((v) => addBtn(`${v.icon} ${v.name}`, 'vehicle', v.id, active?.kind === 'vehicle' && active?.id === v.id));
+
+    const hasCompanions = HomeManager.getCompanionPets().length > 0 || HomeManager.getSittingCompanions().length > 0;
+    if (active && hasCompanions) {
+      const petMode = HomeManager.getPetTransportMode();
+      const petWrap = document.createElement('div');
+      petWrap.className = 'transport-pet-mode-row';
+      petWrap.innerHTML = `<span class="transport-pill-title">🐾 Deine Tiere:</span>`;
+
+      const addModeBtn = (mode, label) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `transport-chip-btn${petMode === mode ? ' active' : ''}`;
+        b.textContent = label;
+        b.addEventListener('click', () => {
+          HomeManager.setPetTransportMode(mode);
+          if (statusEl) {
+            statusEl.textContent = mode === 'ride'
+              ? '🐾 Deine Tiere sitzen jetzt gemütlich mit dir zusammen!'
+              : '🐾 Deine Tiere laufen jetzt wieder neben dir her!';
+          }
+          renderTransportBar();
+        });
+        petWrap.appendChild(b);
+      };
+
+      addModeBtn('alongside', '🏃 Daneben laufen');
+      addModeBtn('ride', '💺 Zusammen sitzen');
+      transportBarEl.appendChild(petWrap);
+    }
   }
 
   function renderDistrictBar() {
@@ -972,8 +1051,13 @@ export function setupTownScreen(stateManager) {
       if (petTap.hit) {
         player.pose = 'pet';
         player.poseTimer = 22;
+        const ridingNow = Boolean(HomeManager.getActiveTransport() && HomeManager.getPetTransportMode() === 'ride');
         talkPanel.selectTarget(petTap.petId, `🐾 ${petTap.meta.name} ausgewählt – gib eine Anweisung oder streichle es!`);
-        if (statusEl) statusEl.textContent = `❤️ ${petTap.meta.name} wedelt fröhlich neben dir auf dem Weg!`;
+        if (statusEl) {
+          statusEl.textContent = ridingNow
+            ? `❤️ ${petTap.meta.name} sitzt fröhlich mit dir zusammen!`
+            : `❤️ ${petTap.meta.name} wedelt fröhlich neben dir auf dem Weg!`;
+        }
         return;
       }
 
@@ -1128,6 +1212,10 @@ export function setupTownScreen(stateManager) {
 
   function isTownWalkable(x, y) {
     if (x < 42 || x > WORLD_WIDTH - 42) return false;
+    if (isDrivingCar()) {
+      // Cars strictly drive on the shopping street road!
+      return x >= STREET_START_X + 20 && y >= ROAD_MIN_Y && y <= ROAD_MAX_Y;
+    }
     // Upper sidewalk everywhere along residential & shopping street
     if (y >= SIDEWALK_MIN_Y && y <= SIDEWALK_MAX_Y) {
       return true;
@@ -1153,6 +1241,7 @@ export function setupTownScreen(stateManager) {
   }
 
   function hitsTownPerson(x, y) {
+    if (isDrivingCar()) return false;
     return townPeople.some((n) => Math.hypot(x - n.x, y - n.y) < 34);
   }
 
@@ -1305,14 +1394,14 @@ export function setupTownScreen(stateManager) {
       for (const tl of trafficLights) {
         if (tl.phase === 'car_green') continue;
         if (car.dir > 0) {
-          const stopX = tl.x - 54;
-          if (car.x <= stopX + 4 && car.x >= stopX - 28) {
+          const stopX = tl.x - 92;
+          if (car.x <= stopX + 6 && car.x >= stopX - 36) {
             stopped = true;
             break;
           }
         } else {
-          const stopX = tl.x + 54;
-          if (car.x >= stopX - 4 && car.x <= stopX + 28) {
+          const stopX = tl.x + 92;
+          if (car.x >= stopX - 6 && car.x <= stopX + 36) {
             stopped = true;
             break;
           }
@@ -1324,7 +1413,7 @@ export function setupTownScreen(stateManager) {
         for (const other of streetCars) {
           if (other === car || other.dir !== car.dir) continue;
           const gap = car.dir > 0 ? other.x - car.x : car.x - other.x;
-          if (gap > 0 && gap < 62) {
+          if (gap > 0 && gap < 138) {
             stopped = true;
             break;
           }
@@ -1333,8 +1422,8 @@ export function setupTownScreen(stateManager) {
 
       if (!stopped) {
         car.x += car.speed * car.dir;
-        if (car.dir > 0 && car.x > WORLD_WIDTH - 40) car.x = STREET_START_X + 20;
-        if (car.dir < 0 && car.x < STREET_START_X + 20) car.x = WORLD_WIDTH - 40;
+        if (car.dir > 0 && car.x > WORLD_WIDTH - 40) car.x = STREET_START_X + 40;
+        if (car.dir < 0 && car.x < STREET_START_X + 40) car.x = WORLD_WIDTH - 40;
       }
     });
 
@@ -1684,36 +1773,88 @@ export function setupTownScreen(stateManager) {
     });
   }
 
-  function drawStreetCars() {
+  function getStreetCarLaneY(car) {
+    return car.dir > 0 ? ROAD_LANE_RIGHT_Y : ROAD_LANE_LEFT_Y;
+  }
+
+  function drawStreetCars(filterFn = null) {
     streetCars.forEach((car) => {
-      const cy = car.dir > 0 ? 356 : 306;
+      if (filterFn && !filterFn(car)) return;
+      const groundY = getStreetCarLaneY(car);
       const bounce = Math.sin(animFrame * 0.25 + car.x) * 0.8;
       ctx.save();
-      ctx.translate(car.x, cy + bounce);
+      ctx.translate(car.x, groundY + bounce);
       if (car.dir < 0) ctx.scale(-1, 1);
 
-      // Shadow
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+      // Ground shadow
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.26)';
       ctx.beginPath();
-      ctx.ellipse(0, 12, 26, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 4, 58, 6.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Car body
+      // Cabin & windows
       ctx.fillStyle = car.color;
       ctx.beginPath();
-      ctx.roundRect(-24, -6, 48, 16, [8]);
-      ctx.fill();
-      ctx.fillStyle = car.roof;
-      ctx.beginPath();
-      ctx.roundRect(-14, -15, 26, 12, [7, 7, 0, 0]);
+      ctx.roundRect(-40, -78, 72, 38, [16, 20, 0, 0]);
       ctx.fill();
 
-      // Wheels
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = '#bae6fd';
       ctx.beginPath();
-      ctx.arc(-13, 10, 5.5, 0, Math.PI * 2);
-      ctx.arc(13, 10, 5.5, 0, Math.PI * 2);
+      ctx.roundRect(-33, -72, 26, 28, [10, 4, 0, 0]);
+      ctx.roundRect(-2, -72, 26, 28, [4, 12, 0, 0]);
       ctx.fill();
+
+      // Lower car body
+      ctx.fillStyle = car.color;
+      ctx.beginPath();
+      ctx.roundRect(-58, -44, 116, 34, [12, 16, 8, 8]);
+      ctx.fill();
+
+      // Accent stripe
+      ctx.fillStyle = car.roof;
+      ctx.fillRect(-52, -25, 104, 4);
+
+      // Car door panels + chrome handle + side mirror
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(-34, -40, 28, 26, [4]);
+      ctx.roundRect(-2, -40, 30, 26, [4]);
+      ctx.stroke();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.roundRect(-29, -34, 9, 3.5, [2]);
+      ctx.roundRect(3, -34, 9, 3.5, [2]);
+      ctx.fill();
+
+      ctx.fillStyle = car.color;
+      ctx.beginPath();
+      ctx.roundRect(24, -48, 8, 5, [2]);
+      ctx.fill();
+
+      // Headlight & taillight
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.ellipse(53, -32, 5.5, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.ellipse(-54, -32, 4.5, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Large wheels with rims
+      [-34, 34].forEach((wx) => {
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(wx, -9, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.arc(wx, -9, 7, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
       ctx.restore();
     });
   }
@@ -2216,7 +2357,8 @@ export function setupTownScreen(stateManager) {
       parkedList.slice(0, 3).forEach((tr, idx) => {
         const bayCenter = lotLeft + (idx + 1.5) * (lotW / 4);
         if (tr.kind === 'vehicle') {
-          drawVehicleVector(ctx, tr.id, bayCenter, 198, 0, false, 1, 0.56);
+          const parkedScale = isCarVariant(getTransportMeta(tr)) ? 0.42 : 0.56;
+          drawVehicleVector(ctx, tr.id, bayCenter, 198, 0, false, 1, parkedScale);
         } else {
           drawMountVector(ctx, tr.id, bayCenter, 198, animFrame, false, 1, 0.56);
         }
@@ -2372,8 +2514,8 @@ export function setupTownScreen(stateManager) {
       ctx.restore();
     }
 
-    // Animated city cars on the road + intermittent traffic lights + street fire hydrants!
-    drawStreetCars();
+    // Animated city cars behind player Y + intermittent traffic lights!
+    drawStreetCars((car) => getStreetCarLaneY(car) <= player.y);
     drawTrafficLights();
 
     // Red street fire hydrants along the shopping street sidewalk
@@ -2465,30 +2607,45 @@ export function setupTownScreen(stateManager) {
       ctx.restore();
     });
 
-    // Companion Pets following player along the walkable paths!
-    const petMinY = player.y >= LOWER_WALK_MIN_Y ? LOWER_WALK_MIN_Y : SIDEWALK_MIN_Y;
-    const petMaxY = player.y >= LOWER_WALK_MIN_Y
-      ? LOWER_WALK_MAX_Y
-      : (player.x > GARDEN_LEFT_X && player.x < GARDEN_RIGHT_X && player.y > SIDEWALK_MAX_Y)
-        ? GARDEN_PATH_MAX_Y
-        : (isPointOnCrosswalk(player.x) && player.y > SIDEWALK_MAX_Y ? LOWER_WALK_MAX_Y : SIDEWALK_MAX_Y);
-    petFollowers.update(player.x, player.y + 4, player.facing, {
-      minX: 44,
-      maxX: WORLD_WIDTH - 44,
-      minY: petMinY,
-      maxY: petMaxY
-    });
-    petFollowers.draw(ctx, animFrame, {
-      scale: 0.92,
-      showLeashes: true,
-      anchorX: player.x,
-      anchorY: player.y + 4,
-      facing: player.facing
-    });
+    const activeTransport = HomeManager.getActiveTransport();
+    const activeTrMeta = getTransportMeta(activeTransport);
+    const isMovingNow = player.pose === 'walk';
+    const petsRideWithPlayer = Boolean(activeTrMeta && HomeManager.getPetTransportMode() === 'ride');
+    let ridingPetsList = [];
+
+    if (petsRideWithPlayer) {
+      ridingPetsList = petFollowers.getRidingEntries();
+      const rideOffsets = getCompanionRideOffsets(activeTrMeta, ridingPetsList.length, player.facing, animFrame, isMovingNow);
+      petFollowers.syncRideHitboxes(player.x, player.y, rideOffsets, player.facing);
+    } else {
+      // Companion Pets following player along the walkable paths (or alongside road vehicles)!
+      const onRoadWithVehicle = canDriveStreetRoad() && player.x >= STREET_START_X;
+      const petMinY = onRoadWithVehicle
+        ? SIDEWALK_MIN_Y
+        : (player.y >= LOWER_WALK_MIN_Y ? LOWER_WALK_MIN_Y : SIDEWALK_MIN_Y);
+      const petMaxY = onRoadWithVehicle
+        ? LOWER_WALK_MAX_Y
+        : player.y >= LOWER_WALK_MIN_Y
+          ? LOWER_WALK_MAX_Y
+          : (player.x > GARDEN_LEFT_X && player.x < GARDEN_RIGHT_X && player.y > SIDEWALK_MAX_Y)
+            ? GARDEN_PATH_MAX_Y
+            : (isPointOnCrosswalk(player.x) && player.y > SIDEWALK_MAX_Y ? LOWER_WALK_MAX_Y : SIDEWALK_MAX_Y);
+      petFollowers.update(player.x, player.y + 4, player.facing, {
+        minX: 44,
+        maxX: WORLD_WIDTH - 44,
+        minY: petMinY,
+        maxY: petMaxY
+      });
+      petFollowers.draw(ctx, animFrame, {
+        scale: 0.92,
+        showLeashes: true,
+        anchorX: player.x,
+        anchorY: player.y + 4,
+        facing: player.facing
+      });
+    }
 
     // Player Character (on foot, riding a mount, or driving/riding a vehicle!)
-    const activeTransport = HomeManager.getActiveTransport();
-    const isMovingNow = player.pose === 'walk';
     drawPlayerWithTransport(
       ctx,
       player.x,
@@ -2500,8 +2657,12 @@ export function setupTownScreen(stateManager) {
       player.pose,
       false,
       activeTransport,
-      0.84
+      0.84,
+      ridingPetsList
     );
+
+    // Draw foreground lane street cars in front of player when player is on sidewalk or upper lane
+    drawStreetCars((car) => getStreetCarLaneY(car) > player.y);
 
     // Comic speech bubbles for NPCs & Player!
     townPeople.forEach((p) => {
@@ -2568,6 +2729,19 @@ export function setupTownScreen(stateManager) {
 
   window.addEventListener('runner:transport-updated', () => {
     if (stateManager.getState() === 'TOWN') {
+      if (isDrivingCar()) putCarOnStreet();
+      renderTransportBar();
+    }
+  });
+
+  window.addEventListener('runner:pet-transport-mode-updated', () => {
+    if (stateManager.getState() === 'TOWN') {
+      renderTransportBar();
+    }
+  });
+
+  window.addEventListener('runner:pets-updated', () => {
+    if (stateManager.getState() === 'TOWN') {
       renderTransportBar();
     }
   });
@@ -2630,6 +2804,9 @@ export function setupTownScreen(stateManager) {
         // Default landing right on the Shopping Street so the user immediately sees the street & stores!
         player.x = 1490;
         player.y = 268;
+      }
+      if (isDrivingCar()) {
+        putCarOnStreet();
       }
       FestivalManager.tick();
       const debtMailRes = MailboxManager.checkAndDeliverDebtNotices();

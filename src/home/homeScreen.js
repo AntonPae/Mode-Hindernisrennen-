@@ -7,7 +7,7 @@ import { drawVectorPet, getPetMeta, PetFollowerController } from './petCompanion
 import { PetCommandStore, SocialManager, askPersonAI, parsePetCommand } from '../social/socialData.js';
 import { drawCanvasSpeechBubble } from '../social/canvasSpeech.js';
 import { mountTalkPanel } from '../social/talkPanel.js';
-import { drawMountVector, drawPlayerWithTransport, getTransportMeta } from '../town/transportRenderer.js';
+import { drawMountVector, drawPlayerWithTransport, getCompanionRideOffsets, getTransportMeta } from '../town/transportRenderer.js';
 
 const ROOMS = [
   { id: 'living_room', label: '🛋️ Wohnzimmer', alwaysUnlocked: true },
@@ -697,6 +697,36 @@ export function setupHomeScreen(stateManager) {
     addChip('🚶 Zu Fuß', null, null, !active);
     mounts.forEach((m) => addChip(`${m.icon} ${m.name}`, 'mount', m.id, active?.kind === 'mount' && active?.id === m.id));
     gardenVehicles.forEach((v) => addChip(`${v.icon} ${v.name}`, 'vehicle', v.id, active?.kind === 'vehicle' && active?.id === v.id));
+
+    const hasCompanions = HomeManager.getCompanionPets().length > 0 || HomeManager.getSittingCompanions().length > 0;
+    if (active && hasCompanions) {
+      const petMode = HomeManager.getPetTransportMode();
+      const petWrap = document.createElement('div');
+      petWrap.className = 'transport-pet-mode-row';
+      petWrap.innerHTML = `<span class="transport-pill-title">🐾 Deine Tiere:</span>`;
+
+      const addModeBtn = (mode, label) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `transport-chip-btn${petMode === mode ? ' active' : ''}`;
+        b.textContent = label;
+        b.addEventListener('click', () => {
+          HomeManager.setPetTransportMode(mode);
+          showToast(
+            mode === 'ride'
+              ? '🐾 Deine Tiere sitzen jetzt gemütlich mit dir zusammen!'
+              : '🐾 Deine Tiere laufen jetzt wieder neben dir her!',
+            'success'
+          );
+          renderHomeTransportBar();
+        });
+        petWrap.appendChild(b);
+      };
+
+      addModeBtn('alongside', '🏃 Daneben laufen');
+      addModeBtn('ride', '💺 Zusammen sitzen');
+      transportBar.appendChild(petWrap);
+    }
   }
 
   function notifyMoneyOrMissionChange() {
@@ -2020,9 +2050,13 @@ export function setupHomeScreen(stateManager) {
     // Character (Walks, sits at table, or lies on bed/sofa cleanly!)
     const drawY = floorY + 12 + player.z + player.yOffset;
     const isPlayerSick = Boolean(state.health?.playerSick);
+    const activeTr = (activeRoom === 'garden' || activeRoom === 'stable') ? HomeManager.getActiveTransport() : null;
+    const activeTrMeta = getTransportMeta(activeTr);
+    const showOutdoorsTransport = Boolean(!player.sleepingAt && !player.sittingAt && activeTrMeta && (activeTrMeta.kind === 'mount' || activeTrMeta.allowInGarden));
+    const petsRideOutdoors = Boolean(showOutdoorsTransport && HomeManager.getPetTransportMode() === 'ride');
 
     // Animated Vector Pets (roaming pets + companion pets following you or sleeping beside you!)
-    drawRoomPets(ctx, floorY, state, drawY);
+    drawRoomPets(ctx, floorY, state, drawY, petsRideOutdoors);
 
     const charX = player.sleepingAt ? player.sleepingAt.bedX : player.x;
     const charY = player.sleepingAt ? player.sleepingAt.bedY : drawY;
@@ -2101,11 +2135,33 @@ export function setupHomeScreen(stateManager) {
       }
     }
 
-    const activeTr = (activeRoom === 'garden' || activeRoom === 'stable') ? HomeManager.getActiveTransport() : null;
-    const activeTrMeta = getTransportMeta(activeTr);
-    const showOutdoorsTransport = Boolean(!player.sleepingAt && !player.sittingAt && activeTrMeta && (activeTrMeta.kind === 'mount' || activeTrMeta.allowInGarden));
-
     if (showOutdoorsTransport) {
+      let ridingPetsList = [];
+      if (petsRideOutdoors) {
+        ridingPetsList = petFollowers.getRidingEntries().map((entry) => ({
+          ...entry,
+          isSick: Boolean(state.health?.sickPets?.[entry.id])
+        }));
+        const rideOffsets = getCompanionRideOffsets(
+          activeTrMeta,
+          ridingPetsList.length,
+          charFacing,
+          animFrame,
+          player.pose === 'walk'
+        );
+        ridingPetsList.forEach((entry, idx) => {
+          const off = rideOffsets[idx];
+          if (!off) return;
+          petHotspots.push({
+            petId: entry.id,
+            petRef: entry.petRef,
+            isSitting: entry.isSitting,
+            x: charX + off.dx,
+            y: charY + off.dy - 12,
+            r: 32
+          });
+        });
+      }
       drawPlayerWithTransport(
         ctx,
         charX,
@@ -2117,7 +2173,8 @@ export function setupHomeScreen(stateManager) {
         player.pose,
         isPlayerSick,
         activeTr,
-        0.86
+        0.86,
+        ridingPetsList
       );
     } else {
       ctx.save();
@@ -4283,7 +4340,7 @@ export function setupHomeScreen(stateManager) {
     });
   }
 
-  function drawRoomPets(ctx, floorY, state, playerDrawY) {
+  function drawRoomPets(ctx, floorY, state, playerDrawY, petsRideOutdoors = false) {
     petHotspots = [];
     const hasPetRoom = HomeManager.hasPetRoom();
     const companionIds = HomeManager.getCompanionPets();
@@ -4292,55 +4349,57 @@ export function setupHomeScreen(stateManager) {
     const petsTired = (state.needs.petEnergy ?? 88) < 28;
     const sleepAllPets = Boolean(player.sleepingAt);
 
-    // 1. Companion pets walk right beside you (or curl up to sleep when you sleep!)
-    if (!sleepAllPets) {
-      petFollowers.update(player.x, playerDrawY, player.facing, {
-        minX: 38,
-        maxX: canvas.width - 38,
-        minY: floorY - 4,
-        maxY: floorY + 38
-      });
-    }
-
-    petFollowers.followers.forEach((f, idx) => {
-      const meta = getPetMeta(f.petRef || f.id);
-      const isSick = Boolean(sickPets[f.id]);
-      const drawPetX = sleepAllPets ? Math.max(60, Math.min(canvas.width - 60, player.x + (idx % 2 === 0 ? -48 : 48) + idx * 12)) : f.x;
-      const drawPetY = sleepAllPets ? floorY + 14 + (idx % 2) * 8 : f.y;
-
+    // 1. Companion pets walk right beside you (unless they are sitting/riding with you on a mount or vehicle!)
+    if (!petsRideOutdoors) {
       if (!sleepAllPets) {
-        ctx.save();
-        ctx.strokeStyle = meta.collar;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(player.x + player.facing * 10, playerDrawY - 38);
-        ctx.quadraticCurveTo((player.x + f.x) / 2, Math.max(playerDrawY, f.y) - 8, f.x + f.facing * 8, f.y - 12);
-        ctx.stroke();
-        ctx.restore();
+        petFollowers.update(player.x, playerDrawY, player.facing, {
+          minX: 38,
+          maxX: canvas.width - 38,
+          minY: floorY - 4,
+          maxY: floorY + 38
+        });
       }
 
-      drawVectorPet(ctx, f.petRef || f.id, drawPetX, drawPetY, {
-        frame: animFrame + idx * 17,
-        facing: f.facing,
-        scale: 0.96,
-        isWalking: sleepAllPets ? false : f.isWalking,
-        tapBounce: f.tapBounce,
-        command: sleepAllPets ? 'rest' : (f.fetchTimer > 0 ? 'follow' : f.command),
-        isSleeping: sleepAllPets,
-        isSick,
-        trickTimer: f.trickTimer,
-        speechText: f.speechTimer > 0 ? f.speechText : '',
-        badgeText: isSick
-          ? ''
-          : f.isSitting
-            ? `🐾 ${meta.name} (Sitten)`
-            : activeRoom === 'pet_room'
-              ? '🎒 Kommt mit · Hier lassen'
-              : '🎒 Kommt mit',
-        badgeColor: f.isSitting ? '#0284c7' : '#059669'
+      petFollowers.followers.forEach((f, idx) => {
+        const meta = getPetMeta(f.petRef || f.id);
+        const isSick = Boolean(sickPets[f.id]);
+        const drawPetX = sleepAllPets ? Math.max(60, Math.min(canvas.width - 60, player.x + (idx % 2 === 0 ? -48 : 48) + idx * 12)) : f.x;
+        const drawPetY = sleepAllPets ? floorY + 14 + (idx % 2) * 8 : f.y;
+
+        if (!sleepAllPets) {
+          ctx.save();
+          ctx.strokeStyle = meta.collar;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(player.x + player.facing * 10, playerDrawY - 38);
+          ctx.quadraticCurveTo((player.x + f.x) / 2, Math.max(playerDrawY, f.y) - 8, f.x + f.facing * 8, f.y - 12);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        drawVectorPet(ctx, f.petRef || f.id, drawPetX, drawPetY, {
+          frame: animFrame + idx * 17,
+          facing: f.facing,
+          scale: 0.96,
+          isWalking: sleepAllPets ? false : f.isWalking,
+          tapBounce: f.tapBounce,
+          command: sleepAllPets ? 'rest' : (f.fetchTimer > 0 ? 'follow' : f.command),
+          isSleeping: sleepAllPets,
+          isSick,
+          trickTimer: f.trickTimer,
+          speechText: f.speechTimer > 0 ? f.speechText : '',
+          badgeText: isSick
+            ? ''
+            : f.isSitting
+              ? `🐾 ${meta.name} (Sitten)`
+              : activeRoom === 'pet_room'
+                ? '🎒 Kommt mit · Hier lassen'
+                : '🎒 Kommt mit',
+          badgeColor: f.isSitting ? '#0284c7' : '#059669'
+        });
+        petHotspots.push({ petId: f.id, petRef: f.petRef, isSitting: f.isSitting, x: drawPetX, y: drawPetY - 14, r: 36 });
       });
-      petHotspots.push({ petId: f.id, petRef: f.petRef, isSitting: f.isSitting, x: drawPetX, y: drawPetY - 14, r: 36 });
-    });
+    }
 
     // 2. If Tierzimmer is owned, non-companion pets ALWAYS stay inside pet_room so you can pick them up there!
     const shouldShowStayingPets = hasPetRoom ? activeRoom === 'pet_room' : true;
@@ -4434,6 +4493,18 @@ export function setupHomeScreen(stateManager) {
   });
 
   window.addEventListener('runner:transport-updated', () => {
+    if (stateManager.getState() === 'HOME') {
+      renderHomeTransportBar();
+    }
+  });
+
+  window.addEventListener('runner:pet-transport-mode-updated', () => {
+    if (stateManager.getState() === 'HOME') {
+      renderHomeTransportBar();
+    }
+  });
+
+  window.addEventListener('runner:pets-updated', () => {
     if (stateManager.getState() === 'HOME') {
       renderHomeTransportBar();
     }

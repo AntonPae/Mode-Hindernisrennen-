@@ -818,6 +818,303 @@ export const SocialManager = {
 };
 
 const npcChatHistories = new Map();
+const localReplyCounters = new Map();
+let apiFallbackUntil = 0;
+
+function pickRotating(id, list) {
+  if (!Array.isArray(list) || list.length === 0) return '';
+  const count = localReplyCounters.get(id) || 0;
+  localReplyCounters.set(id, count + 1);
+  return list[count % list.length];
+}
+
+function buildLocalPersonReply(target, playerText, sceneContext, meta) {
+  const {
+    id,
+    name,
+    newPerson,
+    isRoommateNow,
+    hasOwnRoom,
+    roommateLife,
+    petNames,
+    homeState
+  } = meta;
+  const q = String(playerText || '').toLowerCase();
+  const scene = sceneContext?.scene || 'town';
+  const neighbor = NEIGHBOR_DIRECTORY[id] || null;
+  const petMention = petNames.length > 0 ? petNames[0] : null;
+  const explicitMoveIn = /(zusammen\s*zieh|zusammen\s*wohn|einzieh|bei mir (wohn|leb)|mit mir (wohn|leb)|ziehst du (zu|mit)|mitbewohner|in mein haus|wg gründen|wg mit mir)/i.test(q);
+
+  if (explicitMoveIn && newPerson && !isRoommateNow) {
+    return {
+      reply: `Oh ja, total gern! Ich packe sofort meine Sachen und ziehe bei dir ins Traumhaus ein! 🏡✨`,
+      agreesToMoveIn: true
+    };
+  }
+
+  if (isRoommateNow) {
+    if (/(zusammen\s*zieh|einzieh|wg|wie gefällt.*wg|zuhause|zu hause|haus)/i.test(q)) {
+      return {
+        reply: hasOwnRoom
+          ? `Unsere WG ist einfach traumhaft – und mein eigenes Zimmer liebe ich ganz besonders! 🏡💛`
+          : `Ich fühle mich hier in unserem Haus total wohl mit dir! Und vielleicht gibt es bald ja sogar ein eigenes WG-Zimmer für mich. 🏡😊`,
+        agreesToMoveIn: false
+      };
+    }
+    if (/(hunger|essen|koch|kühlschrank|snack|waffel|kuchen|pizza|lecker)/i.test(q)) {
+      if ((roommateLife?.hunger ?? 75) < 45) {
+        return {
+          reply: `Oh ja, mein Bauch grummelt tatsächlich schon ein bisschen! Wollen wir zusammen etwas Leckeres essen? 🍲😋`,
+          agreesToMoveIn: false
+        };
+      }
+      return {
+        reply: newPerson?.favoriteFood
+          ? `Gerade bin ich noch gut satt, aber für ${newPerson.favoriteFood} ist bei mir eigentlich immer Platz! 😋`
+          : `Mir geht es gut! Wenn du magst, setzen wir uns gleich gemütlich zusammen an den Küchentisch. 🍽️`,
+        agreesToMoveIn: false
+      };
+    }
+    if (/(durst|trink|wasser|saft|kakao|limo|kaffee)/i.test(q)) {
+      return {
+        reply: (roommateLife?.thirst ?? 75) < 45
+          ? `Ein frisches Glas Wasser oder Kakao wäre jetzt richtig super – ich habe ziemlich Durst! 🥤`
+          : `Danke der Nachfrage! Ein Schluck zwischendurch tut immer gut, besonders nach dem Herumlaufen. 🥤😊`,
+        agreesToMoveIn: false
+      };
+    }
+    if (/(arbeit|job|verdien|geld|münz|schicht)/i.test(q)) {
+      if (roommateLife?.activity === 'working') {
+        return {
+          reply: `Ich bin gerade noch fleißig bei meiner Schicht (${newPerson?.jobPlace || 'in der Stadt'}) und bringe gleich Münzen für uns mit! 💼🪙`,
+          agreesToMoveIn: false
+        };
+      }
+      return {
+        reply: `Als ${newPerson?.jobTitle || 'Unterstützung in der Stadt'} macht mir die Arbeit richtig Spaß – gleich kann ich wieder ein paar Münzen verdienen! 💼✨`,
+        agreesToMoveIn: false
+      };
+    }
+    if (/(schlaf|müde|bett|zimmer|ausruh)/i.test(q)) {
+      if (roommateLife?.activity === 'sleeping') {
+        return {
+          reply: `Chrrr… ich ruhe mich gerade ein bisschen aus, damit ich gleich wieder voller Energie bin! 😴💤`,
+          agreesToMoveIn: false
+        };
+      }
+      return {
+        reply: (roommateLife?.energy ?? 85) < 40
+          ? `Ich bin ehrlich gesagt schon ein bisschen müde – ein kleines Nickerchen wäre bald perfekt! 😴`
+          : `Ich bin hellwach und voller Energie! ${hasOwnRoom ? 'Mein eigenes Zimmer ist aber auch super gemütlich.' : 'Unser Wohnzimmer ist richtig gemütlich!'} 😊`,
+        agreesToMoveIn: false
+      };
+    }
+    if (/(krank|erkält|bauch|gesund|arzt|klinik|medizin|fieber)/i.test(q)) {
+      if (roommateLife?.sick) {
+        return {
+          reply: `Hatschi… ich habe gerade „${roommateLife.sick.label}“. Ein Besuch in der Klinik oder etwas Medizin wäre super lieb! 🤒💊`,
+          agreesToMoveIn: false
+        };
+      }
+      if (homeState?.health?.playerSick) {
+        return {
+          reply: `Oh nein, ruh dich gut aus oder schau kurz in der Klinik vorbei – ich pass hier solange auf alles auf! 💛🍵`,
+          agreesToMoveIn: false
+        };
+      }
+      return {
+        reply: `Mir geht es heute richtig gut und ich fühle mich fit! Wie geht es dir denn? 😊✨`,
+        agreesToMoveIn: false
+      };
+    }
+    if (/(tier|hund|katze|haustier|gassi|streichel)/i.test(q)) {
+      return {
+        reply: petMention
+          ? `Ich hab ${petMention} total ins Herz geschlossen! Es ist so schön lebendig bei uns zu Hause. 🐾💛`
+          : `Ich liebe Tiere total! Wenn ein tierischer Freund durch unser Haus flitzt, ist sofort gute Laune da. 🐾`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: pickRotating(id, [
+        `Schön, dass wir kurz plaudern! ${newPerson?.hobby ? `Ich habe gerade über mein Hobby (${newPerson.hobby}) nachgedacht.` : 'Hier zu Hause ist es richtig gemütlich!'} 😊`,
+        petMention
+          ? `Hast du gesehen, wie fröhlich ${petMention} heute ist? Unser WG-Alltag macht mir richtig Spaß! 🐾🏡`
+          : `Was wollen wir heute noch Schönes in der Traumstadt unternehmen? Ich bin für alles bereit! ✨`,
+        newPerson?.favoriteFood
+          ? `Wenn wir später Hunger bekommen, hätten wir vielleicht Lust auf ${newPerson.favoriteFood}! 😋`
+          : `Danke, dass du fragst! Mir gefällt es hier zusammen richtig gut. 💛`
+      ]),
+      agreesToMoveIn: false
+    };
+  }
+
+  if (/(wer bist du|wie heißt du|erzähl.*über dich|kenn.*lernen|was machst du|hobby|freizeit)/i.test(q)) {
+    if (newPerson) {
+      return {
+        reply: `Ich bin ${newPerson.name}, ${newPerson.role}! Am liebsten verbringe ich meine Zeit damit: ${newPerson.hobby}. ${newPerson.icon}`,
+        agreesToMoveIn: false
+      };
+    }
+    if (neighbor) {
+      return {
+        reply: `Ich bin ${neighbor.name} (${neighbor.role}). ${neighbor.topics[0]}`,
+        agreesToMoveIn: false
+      };
+    }
+  }
+
+  if (/(essen|hunger|lieblingsessen|eis|kuchen|waffel|snack|lecker)/i.test(q)) {
+    if (newPerson?.favoriteFood) {
+      return {
+        reply: `Am allerliebsten mag ich ${newPerson.favoriteFood}! Und du – was isst du am liebsten? 😋`,
+        agreesToMoveIn: false
+      };
+    }
+    if (scene === 'icecream') {
+      return {
+        reply: `Das Eis und der Kuchen hier im Café duften himmlisch – eine Kugel geht doch immer! 🍨✨`,
+        agreesToMoveIn: false
+      };
+    }
+  }
+
+  if (/(tier|hund|katze|haustier|bello|mieze|gassi|tierheim)/i.test(q)) {
+    return {
+      reply: petMention
+        ? `Dein ${petMention} sieht ja unglaublich niedlich und fröhlich aus! Ich liebe Tiere über alles! 🐾💛`
+        : `Tiere machen die Traumstadt gleich doppelt so lebendig – ich könnte ihnen stundenlang zuschauen! 🐾😊`,
+      agreesToMoveIn: false
+    };
+  }
+
+  if (/(danke|lieb|super|toll|schön|klasse|freund)/i.test(q)) {
+    return {
+      reply: `Ach, wie lieb von dir! Mit dir zu plaudern macht mir jedes Mal richtig gute Laune! 💛✨`,
+      agreesToMoveIn: false
+    };
+  }
+
+  if (newPerson) {
+    return {
+      reply: pickRotating(id, [
+        newPerson.facts[0] || `Hallo! Schön, dich hier (${newPerson.spotLabel || 'in der Traumstadt'}) zu treffen! ${newPerson.icon}`,
+        newPerson.facts[1] || `Mein Lieblingsessen ist übrigens ${newPerson.favoriteFood || 'etwas Leckeres aus dem Café'}! 😋`,
+        newPerson.facts[2] || `Ich arbeite als ${newPerson.jobTitle || newPerson.role} und freue mich immer über netten Besuch! ✨`
+      ]),
+      agreesToMoveIn: false
+    };
+  }
+
+  if (neighbor) {
+    return {
+      reply: pickRotating(id, neighbor.topics),
+      agreesToMoveIn: false
+    };
+  }
+
+  const sceneReplies = {
+    bank: [
+      `In der Traum-Bank ist heute alles bestens sortiert! Sparen lohnt sich immer für dein Traumhaus. 🏦🪙`,
+      `Deine Münzen sind bei uns sicher aufbewahrt – schau gern jederzeit für Einzahlungen oder Tipps vorbei! 😊`
+    ],
+    vet_clinic: [
+      `Alle Tierchen sollen sich rundum wohlfühlen! Mit ein bisschen Fürsorge sind deine Lieblinge immer topfit. 🩺🐾`,
+      `Schön, dass du dich so liebevoll um die Tiere kümmerst – genau so bleiben sie gesund und munter! 💛`
+    ],
+    doctor_clinic: [
+      `Immer schön viel trinken, ausruhen und gut auf dich achten – dann bleibst du kerngesund! 🩺😊`,
+      `Wenn mal der Hals kratzt oder der Bauch zwickt, helfen wir dir hier in der Praxis sofort wieder auf die Beine! 💊`
+    ],
+    school: [
+      `In der Traum-Schule lernen wir jeden Tag spannende neue Dinge – Neugier ist die beste Superkraft! 📚✨`,
+      `Schön, dass du vorbeischaust! Zusammen macht Lernen und Entdecken gleich doppelt Spaß. 🎓`
+    ],
+    animal_shelter: [
+      `Unsere Schützlinge im Tierheim freuen sich riesig über jede Streicheleinheit und nette Worte! 🐾💛`,
+      `Danke, dass du ein Herz für Tiere hast – jedes einzelne Tier hier liebt Besuch! 🐕🐈`
+    ],
+    police_station: [
+      `In der Traumstadt achten wir alle gut aufeinander – hier auf der Straße ist heute alles sicher und friedlich! 🚓✨`,
+      `Danke für deine Aufmerksamkeit! Gemeinsam halten wir unsere Stadt freundlich und hilfsbereit. 👍`
+    ],
+    fire_station: [
+      `Die Feuerwehr-Ausrüstung glänzt und wir sind jederzeit einsatzbereit! Zum Glück ist heute alles ruhig. 🚒✨`,
+      `Teamwork ist bei uns das Wichtigste – toll, dass du bei uns vorbeischaust! 💪`
+    ],
+    fleamarket: [
+      `Auf dem Flohmarkt entdeckt man immer die schönsten Schätze und besondere Einzelstücke! 🛍️✨`,
+      `Stöbere ruhig in Ruhe herum – vielleicht findest du ja ein echtes Lieblingsstück! 😊`
+    ],
+    petsitting: [
+      `Die Nachbarshunde wedeln schon vor Freude, wenn du vorbeikommst – du machst das super! 🐕💛`,
+      `Vielen Dank, dass du dich so zuverlässig um die Vierbeiner in der Nachbarschaft kümmerst! 🐾`
+    ],
+    icecream: [
+      `Mhm, so eine Auszeit im Café mit Eis und Waffeln ist einfach das Schönste am Tag! 🍦☕`,
+      `Du servierst hier mit so viel Herz – da schmeckt jede Kugel gleich doppelt so gut! 😋`
+    ],
+    store: [
+      `Schau dich ganz in Ruhe um – heute gibt es wieder richtig schöne Sachen zu entdecken! 🛍️✨`,
+      `Wenn du etwas für dein Outfit, dein Haus oder deine Tiere suchst, wirst du hier bestimmt fündig! 😊`
+    ],
+    event: [
+      `Was für ein wunderschönes Fest heute! Zusammen mit allen Freunden macht das einfach riesig Spaß! 🎉✨`,
+      `Die Stimmung hier ist großartig – lass uns diesen tollen Ausflug richtig genießen! 🥳💛`
+    ],
+    town: [
+      `In der Traumstadt ist heute wieder herrliches Wetter für einen kleinen Spaziergang! ☀️🏙️`,
+      `Schön, dich hier auf der Straße zu treffen! Wohin geht dein nächster Weg in der Stadt? 😊`
+    ]
+  };
+
+  const candidates = sceneReplies[scene] || sceneReplies.town;
+  return {
+    reply: pickRotating(id, candidates),
+    agreesToMoveIn: false
+  };
+}
+
+function finalizePersonReply(rawReply, agreements, meta, text, prevHistory) {
+  const { id, name, newPerson, isRoommateNow } = meta;
+  let reply = String(rawReply || '').trim();
+  if (isRoommateNow) {
+    const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const introRe = new RegExp(`^(?:(?:hallo|hey|hi|huhu|oh)[\\s,!.]*)*(?:ich\\s+bin|mein\\s+name\\s+ist)\\s+${escapedName}\\b[^.!?]*[.!?]?\\s*`, 'i');
+    const cleaned = reply.replace(introRe, '').trim();
+    if (cleaned) reply = cleaned;
+  }
+  const updatedHistory = [
+    ...prevHistory,
+    { role: 'user', text },
+    { role: 'model', text: reply }
+  ].slice(-10);
+  npcChatHistories.set(id, updatedHistory);
+
+  const progress = SocialManager.recordTalk(id);
+
+  const explicitMoveIn = /(zusammen\s*zieh|zusammen\s*wohn|einzieh|bei mir (wohn|leb)|mit mir (wohn|leb)|ziehst du (zu|mit)|mitbewohner|in mein haus|wg gründen|wg mit mir)/i.test(text);
+  let movedInResult = null;
+  if (newPerson && !isRoommateNow && (agreements || explicitMoveIn)) {
+    movedInResult = SocialManager.moveInWith(id);
+    if (movedInResult?.ok && movedInResult.bonusCoins > 0) {
+      reply += ` (+${movedInResult.bonusCoins} 🪙 auf dein 🏦 Bankkonto!)`;
+    }
+  } else if (progress && progress.prevStage < 3 && progress.stage === 3) {
+    reply += ' 🎉 Wir sind jetzt echte neue Freunde! (+10 🪙 auf die 🏦 Bank)';
+  } else if (progress && progress.prevStage === 0 && progress.coinsEarned > 0) {
+    reply += ` (+${progress.coinsEarned} 🪙 auf die 🏦 Bank!)`;
+  }
+
+  return {
+    ok: true,
+    reply,
+    bubble: reply.length > 52 ? `${reply.slice(0, 49)}…` : reply,
+    progress,
+    movedIn: Boolean(movedInResult?.ok),
+    moveInData: movedInResult
+  };
+}
 
 export async function askPersonAI(target, playerText = '', sceneContext = {}) {
   const text = (playerText || '').trim() || `Hallo ${target?.name || ''}!`;
@@ -830,6 +1127,16 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
   const homeState = HomeManager.getState();
   const petNames = (homeState.owned?.pets || []).slice(0, 6);
   const roommateLife = isRoommateNow ? SocialManager.getRoommateLife() : null;
+  const meta = {
+    id,
+    name,
+    newPerson,
+    isRoommateNow,
+    hasOwnRoom: HomeManager.hasRoommateRoom(),
+    roommateLife,
+    petNames,
+    homeState
+  };
 
   const rawHistory = npcChatHistories.get(id) || [];
   const filteredHistory = isRoommateNow
@@ -848,6 +1155,11 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
   }
   while (prevHistory.length > 0 && prevHistory[prevHistory.length - 1].role === 'user') {
     prevHistory.pop();
+  }
+
+  if (Date.now() < apiFallbackUntil) {
+    const local = buildLocalPersonReply(target, text, sceneContext, meta);
+    return finalizePersonReply(local.reply, local.agreesToMoveIn, meta, text, prevHistory);
   }
 
   const requestBody = JSON.stringify({
@@ -870,7 +1182,7 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
       scene: sceneContext.scene || 'town',
       shopId: sceneContext.shopId || null,
       isRoommate: isRoommateNow,
-      hasOwnRoom: HomeManager.hasRoommateRoom(),
+      hasOwnRoom: meta.hasOwnRoom,
       roommateLife,
       playerNeeds: {
         hunger: homeState.needs?.hunger,
@@ -883,7 +1195,7 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
   });
 
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timeoutId = controller ? setTimeout(() => controller.abort(), 25000) : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
   try {
     const resp = await fetch('/api/npc-chat', {
       method: 'POST',
@@ -891,65 +1203,25 @@ export async function askPersonAI(target, playerText = '', sceneContext = {}) {
       body: requestBody,
       signal: controller ? controller.signal : undefined
     });
-    const data = await resp.json().catch(() => ({}));
+    const contentType = resp.headers?.get?.('content-type') || '';
+    const data = contentType.includes('application/json')
+      ? await resp.json().catch(() => ({}))
+      : {};
 
     if (!resp || !resp.ok || !data?.reply) {
-      const errMsg = data?.error || (resp?.status === 404
-        ? 'Gesprächs-Server nicht erreichbar (Status 404).'
-        : `Antwort fehlgeschlagen (Status ${resp?.status || 'unbekannt'})`);
-      return {
-        ok: false,
-        error: errMsg,
-        code: data?.code || 'API_ERROR'
-      };
-    }
-
-    let reply = String(data.reply).trim();
-    if (isRoommateNow) {
-      const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const introRe = new RegExp(`^(?:(?:hallo|hey|hi|huhu|oh)[\\s,!.]*)*(?:ich\\s+bin|mein\\s+name\\s+ist)\\s+${escapedName}\\b[^.!?]*[.!?]?\\s*`, 'i');
-      const cleaned = reply.replace(introRe, '').trim();
-      if (cleaned) reply = cleaned;
-    }
-    const updatedHistory = [
-      ...prevHistory,
-      { role: 'user', text },
-      { role: 'model', text: reply }
-    ].slice(-10);
-    npcChatHistories.set(id, updatedHistory);
-
-    const progress = SocialManager.recordTalk(id);
-
-    const explicitMoveIn = /(zusammen\s*zieh|zusammen\s*wohn|einzieh|bei mir (wohn|leb)|mit mir (wohn|leb)|ziehst du (zu|mit)|mitbewohner|in mein haus|wg gründen|wg mit mir)/i.test(text);
-    let movedInResult = null;
-    if (newPerson && !isRoommateNow && (data.agreesToMoveIn || explicitMoveIn)) {
-      movedInResult = SocialManager.moveInWith(id);
-      if (movedInResult?.ok && movedInResult.bonusCoins > 0) {
-        reply += ` (+${movedInResult.bonusCoins} 🪙 auf dein 🏦 Bankkonto!)`;
+      if (resp?.status === 404 || data?.code === 'MISSING_API_KEY' || data?.code === 'INVALID_API_KEY' || !contentType.includes('application/json')) {
+        apiFallbackUntil = Date.now() + 120_000;
+      } else if (data?.code === 'GEMINI_QUOTA_EXCEEDED' || resp?.status === 429) {
+        apiFallbackUntil = Date.now() + 60_000;
       }
-    } else if (progress && progress.prevStage < 3 && progress.stage === 3) {
-      reply += ' 🎉 Wir sind jetzt echte neue Freunde! (+10 🪙 auf die 🏦 Bank)';
-    } else if (progress && progress.prevStage === 0 && progress.coinsEarned > 0) {
-      reply += ` (+${progress.coinsEarned} 🪙 auf die 🏦 Bank!)`;
+      const local = buildLocalPersonReply(target, text, sceneContext, meta);
+      return finalizePersonReply(local.reply, local.agreesToMoveIn, meta, text, prevHistory);
     }
 
-    return {
-      ok: true,
-      reply,
-      bubble: reply.length > 52 ? `${reply.slice(0, 49)}…` : reply,
-      progress,
-      movedIn: Boolean(movedInResult?.ok),
-      moveInData: movedInResult
-    };
-  } catch (err) {
-    const isTimeout = err?.name === 'AbortError';
-    return {
-      ok: false,
-      error: isTimeout
-        ? 'Die Antwort hat zu lange gedauert – bitte versuche es gleich noch einmal.'
-        : (err?.message || 'Netzwerkfehler bei der Gesprächsanfrage.'),
-      code: isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR'
-    };
+    return finalizePersonReply(data.reply, Boolean(data.agreesToMoveIn), meta, text, prevHistory);
+  } catch {
+    const local = buildLocalPersonReply(target, text, sceneContext, meta);
+    return finalizePersonReply(local.reply, local.agreesToMoveIn, meta, text, prevHistory);
   } finally {
     if (timeoutId) clearTimeout(timeoutId);
   }

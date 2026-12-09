@@ -1,4 +1,5 @@
 import { renderCharacter } from '../editor/characterRenderer.js';
+import { drawVectorPet } from '../home/petCompanion.js';
 
 export const MOUNT_META = {
   pony: {
@@ -300,10 +301,10 @@ export const VEHICLE_META = {
     icon: '🚗',
     speedTown: 13.2,
     speedHome: 5.2,
-    seatOffsetY: -16,
-    seatOffsetX: -2,
+    seatOffsetY: 13,
+    seatOffsetX: 6,
     charPose: 'sit',
-    charScale: 0.74,
+    charScale: 0.72,
     allowRoad: true,
     allowInGarden: false,
     colorA: '#ec4899',
@@ -317,10 +318,10 @@ export const VEHICLE_META = {
     icon: '🚘',
     speedTown: 13.8,
     speedHome: 5.2,
-    seatOffsetY: -16,
-    seatOffsetX: -2,
+    seatOffsetY: 13,
+    seatOffsetX: 6,
     charPose: 'sit',
-    charScale: 0.76,
+    charScale: 0.72,
     allowRoad: true,
     allowInGarden: false,
     colorA: '#0ea5e9',
@@ -334,10 +335,10 @@ export const VEHICLE_META = {
     icon: '🚙',
     speedTown: 14.0,
     speedHome: 5.2,
-    seatOffsetY: -19,
-    seatOffsetX: -2,
+    seatOffsetY: 11,
+    seatOffsetX: 6,
     charPose: 'sit',
-    charScale: 0.74,
+    charScale: 0.72,
     allowRoad: true,
     allowInGarden: false,
     colorA: '#6366f1',
@@ -351,10 +352,10 @@ export const VEHICLE_META = {
     icon: '🚐',
     speedTown: 12.8,
     speedHome: 5.2,
-    seatOffsetY: -18,
-    seatOffsetX: 4,
+    seatOffsetY: 11,
+    seatOffsetX: 16,
     charPose: 'sit',
-    charScale: 0.72,
+    charScale: 0.71,
     allowRoad: true,
     allowInGarden: false,
     colorA: '#f59e0b',
@@ -368,10 +369,10 @@ export const VEHICLE_META = {
     icon: '🏎️',
     speedTown: 15.4,
     speedHome: 5.2,
-    seatOffsetY: -14,
-    seatOffsetX: -4,
+    seatOffsetY: 15,
+    seatOffsetX: 4,
     charPose: 'sit',
-    charScale: 0.74,
+    charScale: 0.71,
     allowRoad: true,
     allowInGarden: false,
     colorA: '#e11d48',
@@ -380,11 +381,80 @@ export const VEHICLE_META = {
   }
 };
 
+export function isCarVariant(meta) {
+  if (!meta) return false;
+  return ['car', 'convertible', 'suv', 'camper', 'sportscar'].includes(meta.variant);
+}
+
 export function getTransportMeta(transport) {
   if (!transport || !transport.id) return null;
   if (transport.kind === 'mount') return MOUNT_META[transport.id] || null;
   if (transport.kind === 'vehicle') return VEHICLE_META[transport.id] || null;
   return MOUNT_META[transport.id] || VEHICLE_META[transport.id] || null;
+}
+
+export function getCompanionRideOffsets(meta, count, facing = 1, animFrame = 0, isMoving = false) {
+  const offsets = [];
+  if (!meta || count <= 0) return offsets;
+  const bounce = meta.kind === 'mount'
+    ? (isMoving ? Math.abs(Math.sin(animFrame * 0.28)) * -2.8 : Math.sin(animFrame * 0.06) * 0.8)
+    : 0;
+
+  for (let idx = 0; idx < count; idx++) {
+    if (isCarVariant(meta)) {
+      if (idx === 0) {
+        offsets.push({ dx: -22 * facing, dy: -36, scale: 0.82 });
+      } else if (idx === 1) {
+        offsets.push({ dx: 28 * facing, dy: -36, scale: 0.78 });
+      } else {
+        const sub = idx - 2;
+        offsets.push({
+          dx: (-34 + (sub % 4) * 16) * facing,
+          dy: -37 - Math.floor(sub / 4) * 6,
+          scale: 0.74
+        });
+      }
+    } else if (meta.kind === 'mount') {
+      if (idx === 0) {
+        offsets.push({ dx: -18 * facing, dy: -35 + bounce, scale: 0.72 });
+      } else if (idx === 1) {
+        offsets.push({ dx: 16 * facing, dy: -37 + bounce, scale: 0.68 });
+      } else {
+        const sub = idx - 2;
+        offsets.push({
+          dx: (-24 + (sub % 3) * 12) * facing,
+          dy: -38 - Math.floor(sub / 3) * 9 + bounce,
+          scale: 0.65
+        });
+      }
+    } else if (meta.variant === 'bike') {
+      if (idx === 0) {
+        offsets.push({ dx: 18 * facing, dy: -26, scale: 0.68 });
+      } else {
+        offsets.push({ dx: (-20 - (idx - 1) * 9) * facing, dy: -22, scale: 0.66 });
+      }
+    } else if (meta.variant === 'moped' || meta.variant === 'motorcycle' || meta.variant === 'quad') {
+      if (idx === 0) {
+        offsets.push({ dx: -17 * facing, dy: -24, scale: 0.72 });
+      } else {
+        offsets.push({ dx: (16 - (idx - 1) * 9) * facing, dy: -25, scale: 0.66 });
+      }
+    } else if (meta.variant === 'skates') {
+      if (idx === 0) {
+        offsets.push({ dx: -10 * facing, dy: -52, scale: 0.64 });
+      } else {
+        offsets.push({ dx: (12 + (idx - 1) * 8) * facing, dy: -46, scale: 0.60 });
+      }
+    } else {
+      // skateboard / scooter / escooter
+      if (idx === 0) {
+        offsets.push({ dx: 13 * facing, dy: -7, scale: 0.70 });
+      } else {
+        offsets.push({ dx: (-14 - (idx - 1) * 7) * facing, dy: -7, scale: 0.65 });
+      }
+    }
+  }
+  return offsets;
 }
 
 export function drawMountVector(ctx, mountId, x, y, animFrame = 0, isMoving = false, facing = 1, scale = 1) {
@@ -598,10 +668,10 @@ export function drawVehicleVector(ctx, vehicleId, x, y, animFrame = 0, isMoving 
 
   if (pass !== 'foreground') {
     // Shadow
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
     ctx.beginPath();
-    const shadowRx = (v.variant === 'car' || v.variant === 'suv' || v.variant === 'sportscar' || v.variant === 'convertible' || v.variant === 'camper') ? 44 : 26;
-    ctx.ellipse(0, 6, shadowRx, 6, 0, 0, Math.PI * 2);
+    const shadowRx = isCarVariant(v) ? 62 : 26;
+    ctx.ellipse(0, 5, shadowRx, 7, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -712,78 +782,215 @@ export function drawVehicleVector(ctx, vehicleId, x, y, animFrame = 0, isMoving 
     return;
   }
 
-  // Cars: compact_car, convertible, suv, sportscar, camper
+  // Cars: compact_car, convertible, suv, sportscar, camper (full-sized street cars with clear car doors!)
   const isSuv = v.variant === 'suv' || v.variant === 'camper';
   const isSports = v.variant === 'sportscar';
   const isConvertible = v.variant === 'convertible';
-  const bodyW = isSports ? 96 : isSuv ? 94 : 88;
-  const bodyH = isSports ? 22 : isSuv ? 28 : 25;
-  const bodyY = -30;
+  const bodyW = isSports ? 132 : isSuv ? 128 : 122;
+  const bodyH = isSports ? 32 : isSuv ? 38 : 35;
+  const bodyY = isSports ? -42 : isSuv ? -48 : -45;
+  const roofH = isSports ? 34 : isSuv ? 42 : 38;
+  const roofTopY = bodyY - roofH;
+  const wheelR = isSuv ? 14.5 : 13.5;
 
   if (pass === 'back' || pass === 'full') {
-    // Car interior back & seat
+    // Interior backdrop & seat cushions behind driver and passengers
     if (!isConvertible) {
+      // Back wall of cabin + roof top
       ctx.fillStyle = v.colorA;
       ctx.beginPath();
       if (v.variant === 'camper') {
-        ctx.roundRect(-bodyW / 2, bodyY - 22, bodyW - 6, 26, [12, 12, 0, 0]);
+        ctx.roundRect(-bodyW / 2 + 2, roofTopY, bodyW - 10, roofH + 4, [14, 14, 0, 0]);
       } else {
-        ctx.roundRect(-bodyW * 0.34, bodyY - 20, bodyW * 0.56, 22, [14, 14, 0, 0]);
+        ctx.roundRect(-bodyW * 0.38, roofTopY, bodyW * 0.66, roofH + 4, [18, 22, 0, 0]);
       }
       ctx.fill();
-      // Window pane
-      ctx.fillStyle = '#bae6fd';
+
+      // Bright cabin interior window background
+      ctx.fillStyle = '#dbeafe';
       ctx.beginPath();
-      ctx.roundRect(-bodyW * 0.28, bodyY - 16, bodyW * 0.44, 16, [8, 8, 0, 0]);
+      if (v.variant === 'camper') {
+        ctx.roundRect(-bodyW / 2 + 10, roofTopY + 7, bodyW - 26, roofH - 7, [8, 10, 0, 0]);
+      } else {
+        ctx.roundRect(-bodyW * 0.31, roofTopY + 7, bodyW * 0.52, roofH - 7, [12, 14, 0, 0]);
+      }
       ctx.fill();
     } else {
-      // Windshield only on convertible
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 3;
+      // Convertible rear headrest / roll bar & dark interior tub
+      ctx.fillStyle = '#1e293b';
       ctx.beginPath();
-      ctx.moveTo(12, bodyY);
-      ctx.lineTo(22, bodyY - 15);
-      ctx.stroke();
+      ctx.roundRect(-bodyW * 0.34, bodyY - 12, bodyW * 0.56, 14, [8, 8, 0, 0]);
+      ctx.fill();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.roundRect(-bodyW * 0.33, bodyY - 22, 8, 20, [4]);
+      ctx.fill();
     }
+
+    // Steering wheel & seat backrests inside cabin
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.roundRect(-28, bodyY - 14, 14, 16, [5]);
+    ctx.roundRect(12, bodyY - 12, 12, 14, [5]);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(24, bodyY);
+    ctx.lineTo(18, bodyY - 14);
+    ctx.stroke();
   }
 
   if (pass === 'foreground' || pass === 'full') {
-    // Lower sleek car chassis (draws in front of seated legs!)
+    // Window frame pillars & roof rim (drawn OVER interior so driver sits inside behind door & frame!)
+    if (!isConvertible) {
+      ctx.strokeStyle = v.colorA;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      if (v.variant === 'camper') {
+        ctx.moveTo(-bodyW / 2 + 6, bodyY + 1);
+        ctx.lineTo(-bodyW / 2 + 6, roofTopY + 4);
+        ctx.lineTo(bodyW / 2 - 12, roofTopY + 4);
+        ctx.lineTo(bodyW / 2 - 6, bodyY + 1);
+      } else {
+        ctx.moveTo(-bodyW * 0.34, bodyY + 1);
+        ctx.lineTo(-bodyW * 0.28, roofTopY + 4);
+        ctx.lineTo(bodyW * 0.14, roofTopY + 4);
+        ctx.lineTo(bodyW * 0.25, bodyY + 1);
+      }
+      ctx.stroke();
+
+      // Subtle B-pillar divider behind driver seat
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.32)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(-4, roofTopY + 5);
+      ctx.lineTo(-4, bodyY + 1);
+      ctx.stroke();
+
+      // Soft translucent windshield/glass reflection
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.16)';
+      ctx.beginPath();
+      ctx.roundRect(-bodyW * 0.29, roofTopY + 7, bodyW * 0.48, roofH - 8, [10, 12, 0, 0]);
+      ctx.fill();
+    } else {
+      // Slanted convertible windshield in front of driver
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(22, bodyY + 1);
+      ctx.lineTo(10, bodyY - 26);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(24, bodyY);
+      ctx.lineTo(12, bodyY - 25);
+      ctx.stroke();
+    }
+
+    // Lower solid car body & CAR DOOR (completely conceals legs!)
     ctx.fillStyle = v.colorA;
     ctx.beginPath();
-    ctx.roundRect(-bodyW / 2, bodyY, bodyW, bodyH, [12, isSports ? 16 : 12, 8, 8]);
+    ctx.roundRect(-bodyW / 2, bodyY, bodyW, bodyH, [12, isSports ? 18 : 14, 8, 8]);
     ctx.fill();
 
-    // Accent racing stripe or trim
+    // Upper window sill / door beltline
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+    ctx.fillRect(-bodyW * 0.35, bodyY, bodyW * 0.64, 4);
+
+    // Racing stripe / lower body trim
     ctx.fillStyle = v.colorB;
-    ctx.fillRect(-bodyW / 2 + 6, bodyY + 8, bodyW - 12, 4);
+    ctx.fillRect(-bodyW / 2 + 6, bodyY + bodyH * 0.56, bodyW - 12, 4.5);
+
+    // Distinct Front & Rear Car Door Panels + Door Handles!
+    const doorX = -4;
+    const doorW = bodyW * 0.27;
+    const doorY = bodyY + 4;
+    const doorH = bodyH - 8;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.38)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(doorX, doorY, doorW, doorH, [4, 4, 6, 4]);
+    if (!isSports) {
+      ctx.roundRect(-bodyW * 0.31, doorY, bodyW * 0.26, doorH, [4, 4, 4, 6]);
+    }
+    ctx.stroke();
+
+    // Chrome door handle(s)
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(doorX + 5, doorY + 7, 10, 4, [2]);
+    ctx.fill();
+    ctx.stroke();
+    if (!isSports) {
+      ctx.beginPath();
+      ctx.roundRect(-bodyW * 0.31 + 5, doorY + 7, 10, 4, [2]);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Side wing mirror
+    ctx.fillStyle = v.colorA;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(doorX + doorW - 2, bodyY - 5, 8, 6, [3]);
+    ctx.fill();
+    ctx.stroke();
 
     // Sports spoiler
     if (isSports) {
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-bodyW / 2 + 2, bodyY - 9, 4, 9);
-      ctx.fillRect(-bodyW / 2 - 4, bodyY - 11, 14, 4);
+      ctx.fillRect(-bodyW / 2 + 4, bodyY - 12, 5, 12);
+      ctx.fillRect(-bodyW / 2 - 4, bodyY - 15, 18, 5);
     }
 
-    // Headlight & taillight
+    // Bumpers, Headlight & Taillight
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.roundRect(bodyW / 2 - 6, bodyY + bodyH - 10, 9, 7, [3]);
+    ctx.roundRect(-bodyW / 2 - 3, bodyY + bodyH - 10, 8, 7, [3]);
+    ctx.fill();
+
     ctx.fillStyle = '#fef08a';
     ctx.beginPath();
-    ctx.ellipse(bodyW / 2 - 4, bodyY + 10, 4.5, 3.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(bodyW / 2 - 5, bodyY + 12, 6, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#ef4444';
     ctx.beginPath();
-    ctx.ellipse(-bodyW / 2 + 3, bodyY + 10, 3.5, 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(-bodyW / 2 + 4, bodyY + 12, 5, 4, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Wheels
-    drawWheel(ctx, -bodyW * 0.30, -3, isSuv ? 12 : 11, spin, '#e2e8f0');
-    drawWheel(ctx, bodyW * 0.30, -3, isSuv ? 12 : 11, spin, '#e2e8f0');
+    // Wheel arches & Big Wheels
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(-bodyW * 0.30, -10, wheelR + 3, Math.PI, 0);
+    ctx.arc(bodyW * 0.30, -10, wheelR + 3, Math.PI, 0);
+    ctx.fill();
+    drawWheel(ctx, -bodyW * 0.30, -10, wheelR, spin, '#e2e8f0');
+    drawWheel(ctx, bodyW * 0.30, -10, wheelR, spin, '#e2e8f0');
   }
 
   ctx.restore();
 }
 
-export function drawPlayerWithTransport(ctx, x, y, animFrame, isMoving, facing, charConfig, playerPose, isSick, activeTransport, baseScale = 0.84) {
+export function drawPlayerWithTransport(
+  ctx,
+  x,
+  y,
+  animFrame,
+  isMoving,
+  facing,
+  charConfig,
+  playerPose,
+  isSick,
+  activeTransport,
+  baseScale = 0.84,
+  companionRidingPets = []
+) {
   const meta = getTransportMeta(activeTransport);
   if (!meta) {
     ctx.save();
@@ -799,11 +1006,36 @@ export function drawPlayerWithTransport(ctx, x, y, animFrame, isMoving, facing, 
     return;
   }
 
+  const rideList = Array.isArray(companionRidingPets) ? companionRidingPets : [];
+  const rideOffsets = rideList.length > 0
+    ? getCompanionRideOffsets(meta, rideList.length, facing, animFrame, isMoving)
+    : [];
+
+  const drawRidingPet = (petEntry, idx) => {
+    const off = rideOffsets[idx];
+    if (!off) return;
+    drawVectorPet(ctx, petEntry.petRef || petEntry.id, x + off.dx, y + off.dy, {
+      frame: animFrame + idx * 17,
+      facing,
+      scale: off.scale,
+      isWalking: false,
+      command: 'sit',
+      tapBounce: petEntry.tapBounce || 0,
+      trickTimer: petEntry.trickTimer || 0,
+      isSick: Boolean(petEntry.isSick),
+      speechText: petEntry.speechTimer > 0 ? petEntry.speechText : ''
+    });
+  };
+
   if (meta.kind === 'mount') {
     drawMountVector(ctx, meta.id, x, y, animFrame, isMoving, facing, 1.0);
     const bounce = isMoving ? Math.abs(Math.sin(animFrame * 0.28)) * -2.8 : Math.sin(animFrame * 0.06) * 0.8;
+    // Pets riding behind player on the mount's back draw before the rider, pets in front draw after
+    rideList.forEach((petEntry, idx) => {
+      if (idx !== 1) drawRidingPet(petEntry, idx);
+    });
     ctx.save();
-    ctx.translate(x + meta.seatOffsetX * facing, y + meta.seatOffsetY + bounce);
+    ctx.translate(x + (meta.seatOffsetX + (rideList.length > 0 ? 3 : 0)) * facing, y + meta.seatOffsetY + bounce);
     ctx.scale(meta.charScale, meta.charScale);
     renderCharacter(ctx, 0, 0, charConfig, {
       frame: animFrame,
@@ -812,13 +1044,18 @@ export function drawPlayerWithTransport(ctx, x, y, animFrame, isMoving, facing, 
       isSick
     });
     ctx.restore();
+    if (rideList[1]) drawRidingPet(rideList[1], 1);
     return;
   }
 
   // Vehicle
-  const isEnclosed = meta.variant === 'car' || meta.variant === 'suv' || meta.variant === 'sportscar' || meta.variant === 'convertible' || meta.variant === 'camper';
+  const isEnclosed = isCarVariant(meta);
   if (isEnclosed) {
     drawVehicleVector(ctx, meta.id, x, y, animFrame, isMoving, facing, 1.0, 'back');
+    // Draw companions sitting inside the car (before door/window foreground!)
+    rideList.forEach((petEntry, idx) => {
+      if (idx === 0 || idx >= 2) drawRidingPet(petEntry, idx);
+    });
     ctx.save();
     ctx.translate(x + meta.seatOffsetX * facing, y + meta.seatOffsetY);
     ctx.scale(meta.charScale, meta.charScale);
@@ -826,12 +1063,18 @@ export function drawPlayerWithTransport(ctx, x, y, animFrame, isMoving, facing, 
       frame: animFrame,
       pose: 'sit',
       facing,
-      isSick
+      isSick,
+      hideLegs: true,
+      noShadow: true
     });
     ctx.restore();
+    if (rideList[1]) drawRidingPet(rideList[1], 1);
     drawVehicleVector(ctx, meta.id, x, y, animFrame, isMoving, facing, 1.0, 'foreground');
   } else {
     drawVehicleVector(ctx, meta.id, x, y, animFrame, isMoving, facing, 1.0, 'full');
+    rideList.forEach((petEntry, idx) => {
+      if (idx > 0 && meta.variant !== 'skates') drawRidingPet(petEntry, idx);
+    });
     ctx.save();
     ctx.translate(x + meta.seatOffsetX * facing, y + meta.seatOffsetY);
     ctx.scale(meta.charScale, meta.charScale);
@@ -842,5 +1085,8 @@ export function drawPlayerWithTransport(ctx, x, y, animFrame, isMoving, facing, 
       isSick
     });
     ctx.restore();
+    rideList.forEach((petEntry, idx) => {
+      if (idx === 0 || meta.variant === 'skates') drawRidingPet(petEntry, idx);
+    });
   }
 }

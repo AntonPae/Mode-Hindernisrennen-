@@ -107,6 +107,36 @@ export function setupBackgroundSelectScreen(stateManager) {
       });
       bgMountBar.appendChild(btn);
     });
+
+    const hasCompanions = HomeManager.getCompanionPets().length > 0 || HomeManager.getSittingCompanions().length > 0;
+    if (activeTransport && hasCompanions) {
+      const petMode = HomeManager.getPetTransportMode();
+      const petRow = document.createElement('div');
+      petRow.className = 'bg-mount-pet-row';
+
+      const petLbl = document.createElement('span');
+      petLbl.className = 'bg-mount-label';
+      petLbl.textContent = '🐾 Begleittiere:';
+      petRow.appendChild(petLbl);
+
+      [
+        { mode: 'alongside', label: '🏃 Tiere laufen daneben', toast: '🐾 Deine Tiere rennen neben deinem Gefährt/Reittier her!' },
+        { mode: 'ride', label: '💺 Tiere sitzen mit', toast: '🐾 Deine Tiere sitzen beim Rennen direkt mit dir zusammen!' }
+      ].forEach((opt) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `bg-mount-chip${petMode === opt.mode ? ' active' : ''}`;
+        b.textContent = opt.label;
+        b.addEventListener('click', () => {
+          HomeManager.setPetTransportMode(opt.mode);
+          renderMountBar();
+          showToast(opt.toast, 'success');
+        });
+        petRow.appendChild(b);
+      });
+
+      bgMountBar.appendChild(petRow);
+    }
   }
 
   function renderBackgroundCards() {
@@ -216,6 +246,18 @@ export function setupBackgroundSelectScreen(stateManager) {
   window.addEventListener('runner:transport-updated', () => {
     if (stateManager.getState() === 'BACKGROUND_SELECT') {
       renderBackgroundCards();
+    }
+  });
+
+  window.addEventListener('runner:pet-transport-mode-updated', () => {
+    if (stateManager.getState() === 'BACKGROUND_SELECT') {
+      renderMountBar();
+    }
+  });
+
+  window.addEventListener('runner:pets-updated', () => {
+    if (stateManager.getState() === 'BACKGROUND_SELECT') {
+      renderMountBar();
     }
   });
 

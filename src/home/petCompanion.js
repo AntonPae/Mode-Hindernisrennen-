@@ -568,6 +568,63 @@ export class PetFollowerController {
     });
   }
 
+  getRidingEntries() {
+    const entries = this._getCompanionEntries();
+    const existingById = new Map(this.followers.map((f) => [f.id, f]));
+    const sickPets = HomeManager.getState().health?.sickPets || {};
+    this.followers = entries.map((entry) => {
+      const prev = existingById.get(entry.id);
+      const savedCmd = PetCommandStore.getCommand(entry.id);
+      const f = prev
+        ? { ...prev, petRef: entry.petRef, isSitting: entry.isSitting }
+        : {
+            id: entry.id,
+            petRef: entry.petRef,
+            isSitting: entry.isSitting,
+            x: 0,
+            y: 0,
+            facing: 1,
+            isWalking: false,
+            tapBounce: 0,
+            trickTimer: 0,
+            fetchTimer: 0,
+            speechTimer: 0,
+            speechText: '',
+            command: savedCmd.command || 'follow',
+            stayX: savedCmd.stayX,
+            stayY: savedCmd.stayY
+          };
+      if (f.tapBounce > 0) f.tapBounce--;
+      if (f.trickTimer > 0) f.trickTimer--;
+      if (f.speechTimer > 0) f.speechTimer--;
+      return {
+        ...f,
+        isSick: Boolean(sickPets[f.id])
+      };
+    });
+    return this.followers;
+  }
+
+  syncRideHitboxes(anchorX, anchorY, offsets = [], facing = 1) {
+    this.hitboxes = [];
+    this.followers.forEach((f, idx) => {
+      const off = offsets[idx];
+      if (!off) return;
+      f.x = anchorX + off.dx;
+      f.y = anchorY + off.dy;
+      f.facing = facing;
+      f.isWalking = false;
+      this.hitboxes.push({
+        id: f.id,
+        petRef: f.petRef,
+        isSitting: f.isSitting,
+        x: f.x,
+        y: f.y - 12,
+        r: 30
+      });
+    });
+  }
+
   handleTap(cx, cy) {
     for (let i = this.hitboxes.length - 1; i >= 0; i--) {
       const box = this.hitboxes[i];

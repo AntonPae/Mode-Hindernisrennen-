@@ -306,35 +306,37 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
     null
   );
 
-  // 4. Back Leg & Shoe
-  drawArticulatedLeg(
-    ctx,
-    -hipHalfW * 0.42,
-    hipY,
-    legThick,
-    thighLen,
-    calfLen,
-    backThigh,
-    backKnee,
-    playerConfig.clothes.pants,
-    playerConfig.clothes.shoes,
-    true
-  );
+  if (!animationState.hideLegs) {
+    // 4. Back Leg & Shoe
+    drawArticulatedLeg(
+      ctx,
+      -hipHalfW * 0.42,
+      hipY,
+      legThick,
+      thighLen,
+      calfLen,
+      backThigh,
+      backKnee,
+      playerConfig.clothes.pants,
+      playerConfig.clothes.shoes,
+      true
+    );
 
-  // 5. Front Leg & Shoe
-  drawArticulatedLeg(
-    ctx,
-    hipHalfW * 0.36,
-    hipY,
-    legThick,
-    thighLen,
-    calfLen,
-    frontThigh,
-    frontKnee,
-    playerConfig.clothes.pants,
-    playerConfig.clothes.shoes,
-    false
-  );
+    // 5. Front Leg & Shoe
+    drawArticulatedLeg(
+      ctx,
+      hipHalfW * 0.36,
+      hipY,
+      legThick,
+      thighLen,
+      calfLen,
+      frontThigh,
+      frontKnee,
+      playerConfig.clothes.pants,
+      playerConfig.clothes.shoes,
+      false
+    );
+  }
 
   // 6. Sculpted Tailored Torso & Neck
   drawSculptedTorso(

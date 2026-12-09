@@ -162,8 +162,9 @@ async function startServer() {
   app.post('/api/npc-chat', async (req: Request, res: Response) => {
     const ai = getAiClient();
     if (!ai) {
+      console.warn('[npc-chat] GEMINI_API_KEY nicht konfiguriert – Client nutzt lokalen Gesprächs-Fallback.');
       res.status(503).json({
-        error: 'GEMINI_API_KEY fehlt noch in den „Settings > Secrets“ – ohne gültigen Schlüssel können die Personen nicht antworten.',
+        error: 'Gerade ist niemand am Telefon – versuche es gleich noch einmal!',
         code: 'MISSING_API_KEY'
       });
       return;
@@ -280,19 +281,17 @@ async function startServer() {
     const errMsgUpper = String(lastError?.message || '').toUpperCase();
     const isOverload = status === 503 || status === 504 || errMsgUpper.includes('UNAVAILABLE') || errMsgUpper.includes('DEADLINE_EXCEEDED');
     const isQuotaErr = sawQuotaErr || status === 429 || errMsgUpper.includes('RESOURCE_EXHAUSTED') || errMsgUpper.includes('QUOTA');
-    const friendlyErr = sawAuthKeyErr
-      ? 'Der hinterlegte GEMINI_API_KEY in „Settings > Secrets“ ist ungültig oder hat keine Berechtigung.'
-      : isQuotaErr && isOverload
-        ? 'Das kostenlose Tageslimit ist heute aufgebraucht und der Ausweich-Dienst ist gerade überlastet. In „Settings > Secrets“ lässt sich ein Abrechnungs-API-Key wählen.'
-        : isQuotaErr
-          ? 'Das kostenlose Tageslimit der Gesprächs-KI wurde erreicht. In „Settings > Secrets“ lässt sich ein Abrechnungs-API-Key wählen.'
-          : isOverload
-            ? 'Der Gesprächs-Server ist gerade stark ausgelastet – bitte versuche es gleich noch einmal!'
-            : 'Die Antwort konnte gerade nicht geladen werden. Bitte versuche es gleich noch einmal!';
+    const friendlyErr = isOverload
+      ? 'Hier ist gerade ganz schön viel Trubel – frag einfach gleich noch einmal!'
+      : 'Ich habe dich kurz nicht verstanden – magst du das noch einmal sagen?';
     res.status(status >= 400 && status < 600 ? status : 503).json({
       error: friendlyErr,
       code: sawAuthKeyErr ? 'INVALID_API_KEY' : (isQuotaErr ? 'GEMINI_QUOTA_EXCEEDED' : 'GEMINI_UPSTREAM_ERROR')
     });
+  });
+
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'Nicht gefunden', code: 'NOT_FOUND' });
   });
 
   if (!IS_PROD) {
@@ -307,7 +306,7 @@ async function startServer() {
     app.use(express.static(distDir));
     app.use((req: Request, res: Response, next) => {
       if (req.path.startsWith('/api/')) {
-        res.status(404).json({ error: 'Not found' });
+        res.status(404).json({ error: 'Nicht gefunden' });
         return;
       }
       if (req.method !== 'GET') {

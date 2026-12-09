@@ -255,6 +255,7 @@ function getDefaultHomeState() {
     activeTransport: null,
     raceTransport: null,
     raceMountId: null,
+    petTransportMode: 'alongside',
     companionPets: [],
     sittingCompanions: [],
     lastDailyBonusDate: '',
@@ -293,6 +294,7 @@ export const HomeManager = {
         raceMountId: parsed.raceMountId !== undefined
           ? (parsed.raceMountId || null)
           : (parsed.activeTransport?.kind === 'mount' ? parsed.activeTransport.id : null),
+        petTransportMode: parsed.petTransportMode === 'ride' ? 'ride' : 'alongside',
         companionPets: Array.isArray(parsed.companionPets) ? parsed.companionPets : [],
         sittingCompanions: Array.isArray(parsed.sittingCompanions) ? parsed.sittingCompanions : [],
         lastDailyBonusDate: parsed.lastDailyBonusDate || '',
@@ -449,6 +451,20 @@ export const HomeManager = {
     }
     const res = this.setRaceTransport('mount', mountId);
     return res?.id || null;
+  },
+
+  getPetTransportMode() {
+    return this.getState().petTransportMode === 'ride' ? 'ride' : 'alongside';
+  },
+
+  setPetTransportMode(mode) {
+    const normalized = mode === 'ride' ? 'ride' : 'alongside';
+    const state = this.getState();
+    state.petTransportMode = normalized;
+    this.saveState(state);
+    window.dispatchEvent(new CustomEvent('runner:pet-transport-mode-updated', { detail: { mode: normalized } }));
+    window.dispatchEvent(new CustomEvent('runner:transport-updated', { detail: state.activeTransport }));
+    return normalized;
   },
 
   getCompanionPets() {

@@ -9,7 +9,7 @@ import { ObstacleManager, CoinManager } from './obstacles.js';
 import { QuickTimeEventManager } from './quickTimeEvent.js';
 import { HighscoreManager } from './highscoreData.js';
 import { drawVectorPet, getPetMeta } from '../home/petCompanion.js';
-import { drawPlayerWithTransport, getTransportMeta } from '../town/transportRenderer.js';
+import { drawPlayerWithTransport, getCompanionRideOffsets, getTransportMeta } from '../town/transportRenderer.js';
 
 class SoundManager {
   constructor() {
@@ -826,28 +826,58 @@ export class RunnerEngine {
     // Draw Particles
     this.drawParticles();
 
-    // Draw Companion Pets running behind the player
+    const isGalloping = !this.qte.isEventActive();
+    const petsRide = Boolean(this.activeMount && this.activeMountMeta && HomeManager.getPetTransportMode() === 'ride');
+    const sickPets = HomeManager.getState().health?.sickPets || {};
+    const ridingPetsList = petsRide
+      ? this.companionStates.map((st) => ({ ...st, isSick: Boolean(sickPets[st.id]) }))
+      : [];
+
+    // Draw Companion Pets running behind the player (or sync riding hitboxes!)
     this.companionHitboxes = [];
-    this.companionStates.forEach((st, idx) => {
-      const lagFrames = Math.min(this.playerHeightTrail.length - 1, (idx + 1) * 5);
-      const trailYOffset = lagFrames >= 0 ? (this.playerHeightTrail[lagFrames] || 0) : 0;
-      const petX = Math.max(26, this.player.x - 42 - idx * 34);
-      const petY = groundY + trailYOffset;
-      drawVectorPet(this.ctx, st.petRef || st.id, petX, petY, {
-        frame: this.player.animFrame + idx * 13,
-        facing: 1,
-        scale: 0.9,
-        isWalking: !this.qte.isEventActive(),
-        tapBounce: st.tapBounce,
-        speechText: st.speechTimer > 0 ? st.speechText : ''
+    if (petsRide) {
+      const rideOffsets = getCompanionRideOffsets(
+        this.activeMountMeta,
+        ridingPetsList.length,
+        1,
+        this.player.animFrame,
+        isGalloping
+      );
+      const xScale = this.player.isDucking ? 1.06 : 1;
+      const yScale = this.player.isDucking ? 0.56 : 1;
+      ridingPetsList.forEach((st, idx) => {
+        const off = rideOffsets[idx];
+        if (!off) return;
+        this.companionHitboxes.push({
+          id: st.id,
+          x: this.player.x + off.dx * xScale,
+          y: this.player.y + (off.dy - 12) * yScale,
+          r: 32
+        });
       });
-      this.companionHitboxes.push({
-        id: st.id,
-        x: petX,
-        y: petY - 16,
-        r: 36
+    } else {
+      this.companionStates.forEach((st, idx) => {
+        const lagFrames = Math.min(this.playerHeightTrail.length - 1, (idx + 1) * 5);
+        const trailYOffset = lagFrames >= 0 ? (this.playerHeightTrail[lagFrames] || 0) : 0;
+        const petX = Math.max(26, this.player.x - 42 - idx * 34);
+        const petY = groundY + trailYOffset;
+        drawVectorPet(this.ctx, st.petRef || st.id, petX, petY, {
+          frame: this.player.animFrame + idx * 13,
+          facing: 1,
+          scale: 0.9,
+          isWalking: !this.qte.isEventActive(),
+          tapBounce: st.tapBounce,
+          isSick: Boolean(sickPets[st.id]),
+          speechText: st.speechTimer > 0 ? st.speechText : ''
+        });
+        this.companionHitboxes.push({
+          id: st.id,
+          x: petX,
+          y: petY - 16,
+          r: 36
+        });
       });
-    });
+    }
 
     // Draw Player (or Rider + Riding Animal)
     let pose = 'run';
@@ -865,7 +895,6 @@ export class RunnerEngine {
     }
 
     if (this.activeMount) {
-      const isGalloping = !this.qte.isEventActive();
       if (this.player.isDucking) {
         this.ctx.save();
         this.ctx.translate(this.player.x, this.player.y);
@@ -881,7 +910,8 @@ export class RunnerEngine {
           'duck',
           false,
           this.activeMount,
-          0.95
+          0.95,
+          ridingPetsList
         );
         this.ctx.restore();
       } else {
@@ -896,7 +926,8 @@ export class RunnerEngine {
           pose,
           false,
           this.activeMount,
-          0.95
+          0.95,
+          ridingPetsList
         );
       }
     } else {

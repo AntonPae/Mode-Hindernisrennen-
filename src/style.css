@@ -3034,6 +3034,16 @@ body, html {
   border-color: transparent;
 }
 
+.transport-pet-mode-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.36rem;
+  margin-left: 0.25rem;
+  padding-left: 0.55rem;
+  border-left: 1.5px solid rgba(14, 165, 233, 0.28);
+}
+
 .store-shelf-item.in-basket {
   border-color: #10b981;
   background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 100%);
@@ -3571,6 +3581,18 @@ body, html {
   border-color: #0284c7;
   color: #0369a1;
   background: #f0f9ff;
+}
+
+.bg-mount-pet-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding-top: 0.42rem;
+  margin-top: 0.2rem;
+  border-top: 1px dashed rgba(139, 92, 246, 0.28);
 }
 
 .hud-mount-pill {
