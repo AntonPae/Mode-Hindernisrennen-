@@ -536,7 +536,7 @@ export function setupClinicScreen(stateManager) {
       doctor.speechTimer = 175;
       player.speechText = 'Vielen Dank, Doktor! ❤️';
       player.speechTimer = 140;
-      player.pose = 'pet';
+      player.pose = 'heal';
       player.poseTimer = 30;
       spawnFX('#10b981', 590, 215, 16);
 
@@ -916,7 +916,7 @@ export function setupClinicScreen(stateManager) {
     ctx.scale(0.86, 0.86);
     renderCharacter(ctx, 0, 0, doc.config, {
       frame: animFrame,
-      pose: examAnimTimer > 0 ? 'pet' : 'idle',
+      pose: examAnimTimer > 0 ? 'heal' : 'idle',
       facing: doctor.facing
     });
     ctx.restore();

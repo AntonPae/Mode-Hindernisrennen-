@@ -11,6 +11,7 @@ import { setupClinicScreen } from './town/clinicScreen.js';
 import { setupFleamarketScreen } from './town/fleamarketScreen.js';
 import { setupStationScreen } from './town/stationScreen.js';
 import { setupCommunityScreen } from './town/communityScreen.js';
+import { setupLeisureScreen } from './town/leisureScreen.js';
 import { setupHomeScreen } from './home/homeScreen.js';
 import { setupIceCreamScreen } from './jobs/iceCreamScreen.js';
 import { setupPetSittingScreen } from './jobs/petSittingScreen.js';
@@ -45,7 +46,8 @@ function syncMoneyAndBankBadges() {
     'clinicCoinsVal',
     'fleamarketCoinsVal',
     'stationCoinsVal',
-    'communityCoinsVal'
+    'communityCoinsVal',
+    'leisureCoinsVal'
   ].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.textContent = wallet;
@@ -65,6 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupFleamarketScreen(stateManager);
   setupStationScreen(stateManager);
   setupCommunityScreen(stateManager);
+  setupLeisureScreen(stateManager);
   setupHomeScreen(stateManager);
   setupIceCreamScreen(stateManager);
   setupPetSittingScreen(stateManager);

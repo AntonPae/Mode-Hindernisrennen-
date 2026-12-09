@@ -286,7 +286,7 @@ export function setupPetSittingScreen(stateManager) {
       player.facing = h.neighborX >= player.x ? 1 : -1;
       player.speechText = phrase;
       player.speechTimer = 135;
-      player.pose = 'pet';
+      player.pose = 'talk';
       player.poseTimer = 20;
       setNeighborSpeech(target.houseIdx, '💭 …', 90);
       if (Math.hypot(player.x - h.neighborX, player.y - NEIGHBOR_STAND_Y) > 130) {
@@ -323,7 +323,7 @@ export function setupPetSittingScreen(stateManager) {
 
       player.speechText = `${target.id === 'all' ? 'Alle' : meta.name}: ${payload.text}`;
       player.speechTimer = 115;
-      player.pose = 'pet';
+      player.pose = 'talk';
       player.poseTimer = 22;
 
       if (target.id === 'all') {
@@ -779,7 +779,7 @@ export function setupPetSittingScreen(stateManager) {
       BankManager.depositEarned(upfrontCoins, '🐾 Hundesitting-Lohn');
       ShopManager.recordProgress(0, 1);
       window.dispatchEvent(new CustomEvent('runner:coins-updated'));
-      player.pose = 'pet';
+      player.pose = 'pay';
       player.poseTimer = 24;
     }
 
@@ -1033,7 +1033,7 @@ export function setupPetSittingScreen(stateManager) {
     ShopManager.recordProgress(0, 1);
     window.dispatchEvent(new CustomEvent('runner:coins-updated'));
 
-    player.pose = 'pet';
+    player.pose = 'pay';
     player.poseTimer = 24;
     visit.cuddleTimer = 45;
     syncSittingSlots();
@@ -1714,7 +1714,7 @@ export function setupPetSittingScreen(stateManager) {
     ctx.scale(0.84, 0.84);
     renderCharacter(ctx, 0, 0, matchedCfg, {
       frame: animFrame + h.id * 15,
-      pose: isHappy ? 'jump' : isOffering ? 'pet' : 'idle',
+      pose: isHappy ? 'jump' : isOffering ? 'pay' : 'idle',
       facing: player.x < nx ? -1 : 1
     });
     ctx.restore();

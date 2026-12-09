@@ -97,7 +97,7 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
   let headTilt = 0;
   let squashX = 1;
   let squashY = 1;
-  let propType = null; // 'spoon' | 'broom' | 'can' | 'cup' | 'plate'
+  let propType = null; // 'spoon' | 'broom' | 'can' | 'cup' | 'plate' | 'coin' | 'wrench' | 'stethoscope' | 'basket'
 
   if (pose === 'run') {
     const cyc = f * 0.27;
@@ -149,6 +149,60 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
     squashY = 1.07;
     leanAngle = -0.04;
     headTilt = -0.05;
+  } else if (pose === 'bounce') {
+    const bPhase = Math.sin(f * 0.25);
+    frontThigh = -0.52 + bPhase * 0.12;
+    frontKnee = 0.96;
+    backThigh = -0.34 - bPhase * 0.12;
+    backKnee = 0.86;
+    frontUpperArm = -2.05 + bPhase * 0.22;
+    frontElbow = -0.42;
+    backUpperArm = -1.78 - bPhase * 0.22;
+    backElbow = -0.48;
+    squashX = 0.94;
+    squashY = 1.06;
+    leanAngle = -0.04;
+    headTilt = -0.08;
+  } else if (pose === 'climb') {
+    const cl = Math.sin(f * 0.24);
+    frontUpperArm = -2.25 + cl * 0.58;
+    frontElbow = -0.78 - Math.max(0, cl) * 0.48;
+    backUpperArm = -2.25 - cl * 0.58;
+    backElbow = -0.78 - Math.max(0, -cl) * 0.48;
+    frontThigh = -0.88 - cl * 0.52;
+    frontKnee = 1.08 + cl * 0.36;
+    backThigh = -0.88 + cl * 0.52;
+    backKnee = 1.08 - cl * 0.36;
+    torsoBounce = Math.abs(Math.cos(f * 0.24)) * 2.5 * scaleY;
+    leanAngle = 0.08;
+    headTilt = -0.14;
+  } else if (pose === 'swim') {
+    const sw = f * 0.22;
+    const kick = Math.sin(f * 0.36);
+    frontUpperArm = -2.42 + Math.sin(sw) * 0.92;
+    frontElbow = -0.36 - Math.max(0, Math.cos(sw)) * 0.52;
+    backUpperArm = -2.42 - Math.sin(sw) * 0.92;
+    backElbow = -0.36 - Math.max(0, -Math.cos(sw)) * 0.52;
+    frontThigh = kick * 0.32;
+    frontKnee = 0.18 + Math.max(0, kick) * 0.22;
+    backThigh = -kick * 0.32;
+    backKnee = 0.18 + Math.max(0, -kick) * 0.22;
+    torsoBounce = Math.sin(f * 0.14) * 1.8;
+    leanAngle = 0;
+    headTilt = -0.58;
+  } else if (pose === 'dive') {
+    frontThigh = 0.12;
+    frontKnee = 0.04;
+    backThigh = 0.18;
+    backKnee = 0.04;
+    frontUpperArm = -2.88;
+    frontElbow = -0.06;
+    backUpperArm = -2.76;
+    backElbow = -0.06;
+    squashX = 0.92;
+    squashY = 1.08;
+    leanAngle = typeof animationState.diveAngle === 'number' ? animationState.diveAngle : 0.65;
+    headTilt = -0.22;
   } else if (pose === 'duck') {
     squashX = 1.18;
     squashY = 0.54;
@@ -162,43 +216,109 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
     backElbow = -0.9;
     leanAngle = 0.18;
   } else if (pose === 'cook') {
-    const stir = Math.sin(f * 0.22);
-    const stirCos = Math.cos(f * 0.22);
-    frontUpperArm = -0.75 + stir * 0.16;
-    frontElbow = -0.72 + stirCos * 0.24;
-    backUpperArm = -0.35;
-    backElbow = -0.55;
-    torsoBounce = Math.abs(stir) * 1.5;
+    const stir = Math.sin(f * 0.18);
+    const stirCos = Math.cos(f * 0.18);
+    frontUpperArm = -0.56 + stir * 0.08;
+    frontElbow = -0.84 + stirCos * 0.16;
+    backUpperArm = -0.32;
+    backElbow = -0.68;
+    torsoBounce = Math.abs(stir) * 1.1;
     leanAngle = 0.08;
-    headTilt = 0.06 + stir * 0.03;
+    headTilt = 0.06 + stir * 0.02;
     propType = 'spoon';
   } else if (pose === 'clean') {
-    const sweep = Math.sin(f * 0.24);
-    frontUpperArm = -0.45 + sweep * 0.32;
-    frontElbow = -0.45 - sweep * 0.12;
-    backUpperArm = -0.2 + sweep * 0.25;
-    backElbow = -0.65;
-    frontThigh = sweep * 0.24;
-    backThigh = -sweep * 0.24;
+    const sweep = Math.sin(f * 0.18);
+    frontUpperArm = -0.34 + sweep * 0.16;
+    frontElbow = -0.62 - sweep * 0.08;
+    backUpperArm = -0.46 + sweep * 0.14;
+    backElbow = -0.54;
+    frontThigh = sweep * 0.18;
+    backThigh = -sweep * 0.18;
     leanAngle = 0.12;
-    torsoBounce = Math.abs(sweep) * 2;
+    torsoBounce = Math.abs(sweep) * 1.4;
     propType = 'broom';
   } else if (pose === 'water') {
-    const pour = Math.sin(f * 0.14);
-    frontUpperArm = -0.85 + pour * 0.1;
-    frontElbow = -0.38;
-    backUpperArm = 0.22;
-    backElbow = -0.3;
-    leanAngle = 0.09;
+    const pour = Math.sin(f * 0.12);
+    frontUpperArm = -0.62 + pour * 0.06;
+    frontElbow = -0.46;
+    backUpperArm = 0.18;
+    backElbow = -0.32;
+    leanAngle = 0.1;
     headTilt = 0.08;
     propType = 'can';
   } else if (pose === 'pet') {
-    const wave = Math.sin(f * 0.22);
-    frontUpperArm = -0.65 + wave * 0.24;
-    frontElbow = -0.6 + wave * 0.2;
-    leanAngle = 0.16;
+    // Grounded crouching/leaning gentle downward stroke toward a pet (never arm-flailing!)
+    const stroke = Math.sin(f * 0.15);
+    const strokeCos = Math.cos(f * 0.15);
+    frontThigh = -0.52;
+    frontKnee = 0.72;
+    backThigh = -0.32;
+    backKnee = 0.56;
+    frontUpperArm = 0.34 + stroke * 0.12;
+    frontElbow = -0.62 + strokeCos * 0.12;
+    backUpperArm = 0.22;
+    backElbow = -0.38;
+    leanAngle = 0.24;
+    headTilt = 0.14;
+    torsoBounce = -9 * scaleY + Math.abs(stroke) * 1.2;
+  } else if (pose === 'talk') {
+    // Natural conversational hand gesture + gentle head nod
+    const g1 = Math.sin(f * 0.14);
+    const g2 = Math.cos(f * 0.11);
+    frontUpperArm = -0.26 + g1 * 0.08;
+    frontElbow = -0.84 + g2 * 0.11;
+    backUpperArm = 0.14 - g1 * 0.05;
+    backElbow = -0.44;
+    torsoBounce = Math.sin(f * 0.07) * 1.1;
+    leanAngle = 0.03;
+    headTilt = Math.sin(f * 0.09) * 0.045;
+  } else if (pose === 'pay') {
+    // Polite extending hand holding a coin/card forward
+    const hold = Math.sin(f * 0.1);
+    frontUpperArm = -0.78 + hold * 0.04;
+    frontElbow = -0.32;
+    backUpperArm = 0.16;
+    backElbow = -0.28;
+    leanAngle = 0.06;
+    headTilt = 0.04;
+    propType = 'coin';
+  } else if (pose === 'work') {
+    // Purposeful two-handed task posture with wrench/tool
+    const wk = Math.sin(f * 0.18);
+    const wkC = Math.cos(f * 0.18);
+    frontUpperArm = -0.48 + wk * 0.12;
+    frontElbow = -0.86 + wkC * 0.14;
+    backUpperArm = -0.34;
+    backElbow = -0.76;
+    leanAngle = 0.1;
+    headTilt = 0.07;
+    torsoBounce = Math.abs(wk) * 1.1;
+    propType = 'wrench';
+  } else if (pose === 'heal') {
+    // Caring doctor/vet examination posture with stethoscope
+    const hm = Math.sin(f * 0.12);
+    frontUpperArm = -0.66 + hm * 0.07;
+    frontElbow = -0.54;
+    backUpperArm = -0.24;
+    backElbow = -0.56;
+    leanAngle = 0.1;
+    headTilt = 0.06;
+    propType = 'stethoscope';
+  } else if (pose === 'harvest') {
+    // Gentle forward bend gathering produce/treasures into basket
+    const pk = Math.sin(f * 0.16);
+    frontThigh = -0.42;
+    frontKnee = 0.62;
+    backThigh = -0.24;
+    backKnee = 0.45;
+    frontUpperArm = -0.22 + pk * 0.15;
+    frontElbow = -0.72;
+    backUpperArm = -0.32;
+    backElbow = -0.74;
+    leanAngle = 0.22;
     headTilt = 0.12;
-    torsoBounce = Math.abs(wave) * 1.5;
+    torsoBounce = -7 * scaleY + Math.abs(pk) * 1.2;
+    propType = 'basket';
   } else if (pose === 'sit') {
     const breathe = Math.sin(f * 0.055);
     frontThigh = -1.46;
@@ -213,19 +333,19 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
     leanAngle = 0.04;
     headTilt = breathe * 0.02;
   } else if (pose === 'eat') {
-    const bite = Math.sin(f * 0.16);
-    frontUpperArm = -0.68 + bite * 0.12;
-    frontElbow = -0.82 + bite * 0.16;
+    const bite = Math.sin(f * 0.14);
+    frontUpperArm = -0.62 + bite * 0.08;
+    frontElbow = -0.84 + bite * 0.12;
     backUpperArm = -0.32;
     backElbow = -0.58;
-    torsoBounce = Math.abs(bite) * 1.2;
+    torsoBounce = Math.abs(bite) * 1.0;
     leanAngle = 0.05;
     headTilt = 0.05 + bite * 0.03;
     propType = 'plate';
   } else if (pose === 'drink') {
-    const sip = Math.sin(f * 0.14);
-    frontUpperArm = -0.88 + sip * 0.1;
-    frontElbow = -1.04 + sip * 0.12;
+    const sip = Math.sin(f * 0.12);
+    frontUpperArm = -0.84 + sip * 0.08;
+    frontElbow = -1.04 + sip * 0.1;
     backUpperArm = 0.1;
     backElbow = -0.25;
     leanAngle = 0.02;
@@ -257,10 +377,10 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
 
   ctx.scale(squashX, squashY);
 
-  // Soft Ambient Ground Shadow (suppressed while lying on a bed/sofa)
-  if (pose !== 'sleep' && !animationState.noShadow) {
+  // Soft Ambient Ground Shadow (suppressed while lying, swimming, or diving)
+  if (pose !== 'sleep' && pose !== 'swim' && !animationState.noShadow) {
     ctx.save();
-    const shadowW = 26 * scaleX * (pose === 'jump' ? 0.72 : pose === 'sit' ? 0.82 : 1.0);
+    const shadowW = 26 * scaleX * (pose === 'jump' || pose === 'bounce' ? 0.68 : pose === 'dive' ? 0.55 : pose === 'sit' ? 0.82 : 1.0);
     const shGrad = ctx.createRadialGradient(0, 2, 2, 0, 2, shadowW);
     shGrad.addColorStop(0, 'rgba(65, 25, 85, 0.30)');
     shGrad.addColorStop(0.6, 'rgba(65, 25, 85, 0.12)');
@@ -276,6 +396,10 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
     // Rotate character horizontally onto the mattress/sofa centered gently around hips/waist
     ctx.translate(22 * scaleY, -14 * scaleX);
     ctx.rotate(-Math.PI / 2);
+  } else if (pose === 'swim') {
+    // Rotate horizontally in the pool water with head leading forward
+    ctx.translate(0, -18 * scaleY);
+    ctx.rotate(1.38);
   }
 
   ctx.translate(0, -torsoBounce);
@@ -929,6 +1053,70 @@ function drawArticulatedArm(ctx, shX, shY, thick, upperLen, foreLen, upperAngle,
     // Warm drink top
     ctx.fillStyle = '#fef3c7';
     ctx.fillRect(0, -6, 6, 2.5);
+    ctx.restore();
+  } else if (!isBack && propType === 'coin') {
+    ctx.save();
+    ctx.fillStyle = '#fbbf24';
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(4, 1, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(2.5, -0.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else if (!isBack && propType === 'wrench') {
+    ctx.save();
+    ctx.rotate(0.45);
+    ctx.fillStyle = '#94a3b8';
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-2.2, -3, 4.4, 21, [2]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 18, 5, 0.4, Math.PI * 2 - 0.4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (!isBack && propType === 'stethoscope') {
+    ctx.save();
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -2);
+    ctx.quadraticCurveTo(8, 8, 5, 16);
+    ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(5, 17, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (!isBack && propType === 'basket') {
+    ctx.save();
+    ctx.fillStyle = '#d97706';
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-4, 2, 16, 11, [3, 3, 6, 6]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(4, 2, 7, Math.PI, 0);
+    ctx.stroke();
+    // Tiny apples/flowers inside basket
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(1, 2, 3, 0, Math.PI * 2);
+    ctx.arc(7, 2, 2.8, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 

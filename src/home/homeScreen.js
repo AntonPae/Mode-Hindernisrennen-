@@ -205,7 +205,7 @@ export function setupHomeScreen(stateManager) {
       player.speechText = phrase;
       player.speechTimer = 135;
       if (!player.sittingAt && !player.sleepingAt) {
-        player.pose = 'pet';
+        player.pose = 'talk';
         player.poseTimer = 20;
       }
       const res = await askPersonAI(target, phrase, { scene: 'home', room: activeRoom });
@@ -218,7 +218,7 @@ export function setupHomeScreen(stateManager) {
       roommateAgent.speechText = res.bubble;
       roommateAgent.speechTimer = 185;
       if (!roommateAgent.sitting && !roommateAgent.sleeping) {
-        roommateAgent.pose = 'pet';
+        roommateAgent.pose = 'talk';
         roommateAgent.poseTimer = 24;
       }
       talkPanel.refresh(`${target.icon} ${target.name}: „${res.reply}“`);
@@ -245,7 +245,7 @@ export function setupHomeScreen(stateManager) {
 
       player.speechText = `${target.id === 'all' ? 'Alle' : target.name}: ${payload.text}`;
       player.speechTimer = 115;
-      player.pose = 'pet';
+      player.pose = 'talk';
       player.poseTimer = 22;
 
       // Apply to companion followers
@@ -1352,7 +1352,7 @@ export function setupHomeScreen(stateManager) {
             player.targetZ = 4;
             const res = HomeManager.useSharedBathroom(bh.action);
             bathAnimTimer = 75;
-            player.pose = 'pet';
+            player.pose = 'clean';
             player.poseTimer = 28;
             player.speechText = bh.action === 'bath' ? '🛁 Herrlich warm & entspannend!' : '🪥 Alles frisch geputzt!';
             player.speechTimer = 125;
@@ -1475,7 +1475,7 @@ export function setupHomeScreen(stateManager) {
             roommateAgent.speechText = res.bubble;
             roommateAgent.speechTimer = 175;
             if (!roommateAgent.sitting && !roommateAgent.sleeping) {
-              roommateAgent.pose = 'pet';
+              roommateAgent.pose = 'talk';
               roommateAgent.poseTimer = 22;
             }
             talkPanel.refresh(`${rm.icon} ${rm.name}: „${res.reply}“`);
@@ -1814,7 +1814,7 @@ export function setupHomeScreen(stateManager) {
             t.collected = true;
             tended = true;
             player.facing = t.x >= player.x ? 1 : -1;
-            player.pose = activeTask.mode === 'harvest' ? 'pet' : 'water';
+            player.pose = activeTask.mode === 'harvest' ? 'harvest' : 'water';
             player.poseTimer = 28;
             if (activeTask.mode !== 'harvest') {
               spawnGardenWaterDrops(player.x + player.facing * 20, floorY - 32, t.x, floorY + 6);

@@ -243,7 +243,7 @@ export function setupBankScreen(stateManager) {
       showToast(`Auf dem Konto sind nur ${res.available || 0} 🪙 verfügbar!`, 'warn');
       return;
     }
-    player.pose = 'pet';
+    player.pose = 'pay';
     player.poseTimer = 26;
     bankerBubble = `Hier sind deine ${res.amount} 🪙 Bargeld!`;
     bankerBubbleTimer = 140;
@@ -265,7 +265,7 @@ export function setupBankScreen(stateManager) {
       showToast(`Du hast nur ${res.available || 0} 🪙 Bargeld dabei!`, 'warn');
       return;
     }
-    player.pose = 'pet';
+    player.pose = 'pay';
     player.poseTimer = 26;
     bankerBubble = `Sicher auf dein Konto eingezahlt: +${res.amount} 🪙!`;
     bankerBubbleTimer = 140;
@@ -286,7 +286,7 @@ export function setupBankScreen(stateManager) {
       showToast('Du brauchst erst etwas Guthaben oder Bargeld zum Abbezahlen!', 'warn');
       return;
     }
-    player.pose = 'pet';
+    player.pose = 'pay';
     player.poseTimer = 26;
     bankerBubble = res.remainingDebt === 0
       ? 'Super! Alle Schulden sind komplett abbezahlt!'
@@ -309,7 +309,7 @@ export function setupBankScreen(stateManager) {
       showToast(`🔒 Kreditlimit erreicht! Frei sind noch ${res.available || 0} 🪙 (Limit: ${res.limit || 300} 🪙).`, 'warn');
       return;
     }
-    player.pose = 'pet';
+    player.pose = 'pay';
     player.poseTimer = 26;
     bankerBubble = `${res.amount} 🪙 Kredit ausgezahlt! Schulden: ${res.debt} 🪙.`;
     bankerBubbleTimer = 150;
@@ -740,7 +740,7 @@ export function setupBankScreen(stateManager) {
     ctx.scale(0.84, 0.84);
     renderCharacter(ctx, 0, 0, BANKER.charConfig, {
       frame: animFrame,
-      pose: bankerBubbleTimer > 0 ? 'pet' : 'idle',
+      pose: bankerBubbleTimer > 0 ? 'talk' : 'idle',
       facing: player.x >= BANKER.x ? 1 : -1
     });
     ctx.restore();

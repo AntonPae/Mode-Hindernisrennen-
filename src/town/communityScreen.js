@@ -190,7 +190,7 @@ export function setupCommunityScreen(stateManager) {
         : [{ x: 425, y: 292 }, { x: 580, y: 296 }, { x: 725, y: 292 }];
       const spot = spots[stepIndex % spots.length] || { x: 520, y: 295 };
       navigateInRoom(spot.x, spot.y, () => {
-        player.pose = 'pet';
+        player.pose = 'work';
         player.poseTimer = 28;
         cb();
       });
@@ -207,7 +207,7 @@ export function setupCommunityScreen(stateManager) {
       player.speechTimer = dur;
     },
     onWorkTick: () => {
-      player.pose = 'pet';
+      player.pose = 'work';
       player.poseTimer = 25;
       if (Math.random() < 0.45) {
         spawnFX(getMeta().accent, player.x, player.y - 34, 4);
@@ -238,7 +238,7 @@ export function setupCommunityScreen(stateManager) {
     const q = SCHOOL_QUESTIONS[questionIdx % SCHOOL_QUESTIONS.length];
     navigateInRoom(465, 290, () => {
       player.facing = 1;
-      player.pose = 'pet';
+      player.pose = 'work';
       player.poseTimer = 24;
       if (!boardSolved) {
         boardSolved = true;
@@ -264,7 +264,7 @@ export function setupCommunityScreen(stateManager) {
   function doSchoolRead() {
     navigateInRoom(640, 294, () => {
       player.facing = 1;
-      player.pose = 'pet';
+      player.pose = 'work';
       player.poseTimer = 24;
       if (!bookRead) {
         bookRead = true;
@@ -325,7 +325,7 @@ export function setupCommunityScreen(stateManager) {
 
   function feedAllShelterAnimals() {
     navigateInRoom(525, 295, () => {
-      player.pose = 'pet';
+      player.pose = 'harvest';
       player.poseTimer = 30;
       let rewardCount = 0;
       SHELTER_ANIMALS.forEach((a) => {

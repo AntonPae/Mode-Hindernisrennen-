@@ -1102,7 +1102,15 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
     };
   }
 
-  // 10. WG / Haus / Einziehen / Zimmer
+  // 10. Freizeitpark / Kletteranlagen / Schwimmbad / Sprungbrett / Hüpfburgen / Spielplätze / Freizeit-Organisationen
+  if (/(freizeit|kletter|schwimm|becken|sprungbrett|sprungturm|freibad|hüpfburg|spielplatz|schaukel|rutsche|karussell|organisation|verein|jugendclub)/i.test(q)) {
+    return {
+      reply: `Ganz rechts in Traumstadt wartet unser Freizeit-Bezirk auf dich! Dort findest du den 🧗 Kletter- & Freizeitpark, das 🏊 Schwimmbecken mit 1m- & 3m-Sprungbrett, 🏰 Hüpfburgen, Kinderspielplätze (Schaukel, Rutsche, Karussell) und 3 🎪 Freizeit-Organisationen, denen du beitreten kannst!`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 11. WG / Haus / Einziehen / Zimmer
   if (/(zusammen\s*zieh|einzieh|wg\b|haus\b|zuhause|zu hause|zimmer|garten|stall)/i.test(q)) {
     if (isRoommateNow) {
       return {
@@ -1433,6 +1441,10 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
     event: [
       `Was für ein wunderschönes Fest heute! Zusammen mit allen Freunden macht das einfach riesig Spaß! 🎉✨`,
       `Die Stimmung hier ist großartig – lass uns diesen tollen Ausflug richtig genießen! 🥳💛`
+    ],
+    leisure: [
+      `Hier im Freizeit-Bezirk gibt es die Kletteranlagen, das Schwimmbecken mit Sprungbrett, die große Hüpfburg und tolle Vereine! 🧗🏊🏰`,
+      `Probier unbedingt den Kletterturm, das 3m-Sprungbrett oder die Hüpfburg aus – und schau bei unseren Freizeit-Organisationen vorbei! 🎪✨`
     ],
     town: [
       `In der Traumstadt ist heute wieder herrliches Wetter für einen kleinen Spaziergang! ☀️🏙️`,

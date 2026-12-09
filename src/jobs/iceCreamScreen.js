@@ -221,7 +221,7 @@ export function setupIceCreamScreen(stateManager) {
       player.facing = tb.guestX >= player.x ? 1 : -1;
       player.speechText = phrase;
       player.speechTimer = 135;
-      player.pose = 'pet';
+      player.pose = 'talk';
       player.poseTimer = 20;
       c.chatText = '💭 …';
       c.chatTimer = 90;
@@ -255,7 +255,7 @@ export function setupIceCreamScreen(stateManager) {
 
       player.speechText = `${target.id === 'all' ? 'Alle' : target.name}: ${payload.text}`;
       player.speechTimer = 115;
-      player.pose = 'pet';
+      player.pose = 'talk';
       player.poseTimer = 22;
 
       petFollowers.issueCommand(target.id, parsed.command, parsed.speech, { x: player.x, y: player.y });
@@ -577,7 +577,7 @@ export function setupIceCreamScreen(stateManager) {
     customer.happyTimer = 95;
     customer.servedItems = [...trayItems];
     trayItems = [];
-    player.pose = 'pet';
+    player.pose = 'pay';
     player.poseTimer = 28;
 
     servedCount += 1;

@@ -401,6 +401,13 @@ export function setupEditorUI(stateManager) {
     });
   }
 
+  const toLeisureBtn = document.getElementById('toLeisureBtn');
+  if (toLeisureBtn) {
+    toLeisureBtn.addEventListener('click', () => {
+      stateManager.setState('LEISURE', { zone: 'climbing', from: 'EDITOR' });
+    });
+  }
+
   window.addEventListener('runner:coins-updated', () => {
     updateWalletUI();
     renderAllShopGrids();

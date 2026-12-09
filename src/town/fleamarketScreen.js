@@ -281,7 +281,7 @@ export function setupFleamarketScreen(stateManager) {
       const res = FleamarketManager.completeSale(slot.slotId, activeBuyer.offerPrice);
       if (res.ok) {
         spawnFX('#fbbf24', player.x, 260, 14);
-        player.pose = 'pet';
+        player.pose = 'pay';
         player.poseTimer = 26;
         player.speechText = `Danke ${activeBuyer.visitor.name}! Viel Freude damit!`;
         player.speechTimer = 140;

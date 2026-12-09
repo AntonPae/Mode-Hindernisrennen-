@@ -18,7 +18,7 @@ import { FestivalManager } from './festivalData.js';
 import { FleamarketManager } from './fleamarketData.js';
 import { PraktikumManager } from './praktikumData.js';
 
-const WORLD_WIDTH = 6275;
+const WORLD_WIDTH = 7460;
 const GARDEN_LEFT_X = 280;
 const GARDEN_RIGHT_X = 560;
 const LEFT_GATE_X = 280;
@@ -35,9 +35,9 @@ const LOWER_WALK_MIN_Y = 400;
 const LOWER_WALK_MAX_Y = 434;
 const GARDEN_PATH_MIN_Y = 286;
 const GARDEN_PATH_MAX_Y = 376;
-const CROSSWALK_XS = [1350, 1665, 1980, 2295, 2452, 2610, 2925, 3240, 3555, 3870, 4185, 4500, 4815, 5130, 5445, 5760, 6075];
+const CROSSWALK_XS = [1350, 1665, 1980, 2295, 2452, 2610, 2925, 3240, 3555, 3870, 4185, 4500, 4815, 5130, 5445, 5760, 6075, 6400, 6760, 7120];
 const CROSSWALK_HALF_W = 26;
-const TRAFFIC_LIGHT_XS = [1980, 2925, 3555, 4500, 5130];
+const TRAFFIC_LIGHT_XS = [1980, 2925, 3555, 4500, 5130, 6400];
 const RESIDENTIAL_NEIGHBORS = [
   {
     id: 'weber',
@@ -295,6 +295,39 @@ export const TOWN_PLACES = [
     badge: 'Rennen starten',
     color: '#eab308',
     desc: 'Rennen durch Traumwelten & Münzen sammeln'
+  },
+  {
+    id: 'climbing_park',
+    label: '🧗 Freizeit- & Kletterpark',
+    x: 6400,
+    y: 266,
+    targetState: 'LEISURE',
+    leisureZone: 'climbing',
+    badge: 'Klettern & Vereine',
+    color: '#f59e0b',
+    desc: 'Große Kletteranlagen, Seilnetz, Boulder-Felsen & Freizeit-Vereine!'
+  },
+  {
+    id: 'waterpark',
+    label: '🏊 Schwimmbecken & Sprungbrett',
+    x: 6760,
+    y: 266,
+    targetState: 'LEISURE',
+    leisureZone: 'pool',
+    badge: 'Schwimmen & Springen',
+    color: '#0284c7',
+    desc: 'Freibad mit großem Schwimmbecken und 1m- & 3m-Sprungbrett!'
+  },
+  {
+    id: 'playground',
+    label: '🏰 Hüpfburgen & Spielplatz',
+    x: 7120,
+    y: 266,
+    targetState: 'LEISURE',
+    leisureZone: 'playground',
+    badge: 'Hüpfen & Spielen',
+    color: '#ec4899',
+    desc: 'Riesen-Hüpfburg, Schaukel, Rutsche, Karussell & Kinder-Freizeitbund!'
   }
 ];
 
@@ -317,6 +350,7 @@ export function setupTownScreen(stateManager) {
   const walkDownBtn = document.getElementById('townWalkDownBtn');
 
   const toHomeBtn = document.getElementById('townToHomeBtn');
+  const toLeisureBtn = document.getElementById('townToLeisureBtn');
   const toEditorBtn = document.getElementById('townToEditorBtn');
 
   let rafId = null;
@@ -403,7 +437,7 @@ export function setupTownScreen(stateManager) {
       player.facing = target.x >= player.x ? 1 : -1;
       player.speechText = phrase;
       player.speechTimer = 135;
-      player.pose = 'pet';
+      player.pose = 'talk';
       player.poseTimer = 20;
       setNpcSpeech(target.id, '💭 …', 90);
       if (Math.hypot(player.x - target.x, player.y - target.y) > 130) {
@@ -435,7 +469,7 @@ export function setupTownScreen(stateManager) {
       player.facing = target.x >= player.x ? 1 : -1;
       player.speechText = 'Wollen wir zusammenziehen? 🏡';
       player.speechTimer = 140;
-      player.pose = 'pet';
+      player.pose = 'talk';
       player.poseTimer = 24;
       setNpcSpeech(target.id, '💭 …', 90);
       talkPanel.setStatusLine(`💭 ${target.name} überlegt...`);
@@ -481,7 +515,7 @@ export function setupTownScreen(stateManager) {
 
       player.speechText = `${target.id === 'all' ? 'Alle' : target.name}: ${payload.text}`;
       player.speechTimer = 115;
-      player.pose = 'pet';
+      player.pose = 'talk';
       player.poseTimer = 22;
 
       petFollowers.issueCommand(target.id, parsed.command, parsed.speech, { x: player.x, y: player.y });
@@ -607,6 +641,10 @@ export function setupTownScreen(stateManager) {
       renderTransportBar();
       return;
     }
+    if (place.targetState === 'LEISURE') {
+      stateManager.setState('LEISURE', { zone: place.leisureZone || 'climbing', from: 'TOWN' });
+      return;
+    }
     if (place.targetState === 'HOME_GARDEN') {
       stateManager.setState('HOME', { room: 'garden' });
     } else if (place.targetState === 'HOME') {
@@ -680,7 +718,7 @@ export function setupTownScreen(stateManager) {
       return;
     }
 
-    player.pose = 'pet';
+    player.pose = 'work';
     player.poseTimer = 28;
     const res = PraktikumManager.completeOutdoorStop(stop.id);
     if (!res.ok) {
@@ -1070,6 +1108,8 @@ export function setupTownScreen(stateManager) {
             ? 'Hallo! Wollen wir uns kennenlernen?'
             : `Hallo ${person.name}!`;
           player.facing = person.x >= player.x ? 1 : -1;
+          player.pose = 'talk';
+          player.poseTimer = 22;
           player.speechText = greetText;
           player.speechTimer = 125;
           setNpcSpeech(person.id, '💭 …', 90);
@@ -1208,6 +1248,7 @@ export function setupTownScreen(stateManager) {
   });
 
   if (toHomeBtn) toHomeBtn.addEventListener('click', () => stateManager.setState('HOME', { room: 'living_room' }));
+  if (toLeisureBtn) toLeisureBtn.addEventListener('click', () => stateManager.setState('LEISURE', { zone: 'climbing', from: 'TOWN' }));
   if (toEditorBtn) toEditorBtn.addEventListener('click', () => stateManager.setState('EDITOR'));
 
   function isTownWalkable(x, y) {
@@ -2054,7 +2095,7 @@ export function setupTownScreen(stateManager) {
       ctx.scale(0.84, 0.84);
       renderCharacter(ctx, 0, 0, n.charConfig, {
         frame: animFrame + i * 19,
-        pose: npcSpeeches.has(n.id) ? 'pet' : 'idle',
+        pose: npcSpeeches.has(n.id) ? 'talk' : 'idle',
         facing: player.x >= n.x ? 1 : -1
       });
       ctx.restore();
@@ -2390,6 +2431,42 @@ export function setupTownScreen(stateManager) {
     ctx.fillText('🏃 Renn-Stadion (Start!)', 6075, 221);
     ctx.restore();
 
+    // 17. Freizeit- & Kletterpark (x: 6400)
+    drawShoppingStreetStore({
+      x: 6400,
+      wall: '#fffbeb',
+      trim: '#d97706',
+      awningA: '#f59e0b',
+      awningB: '#ffffff',
+      signText: '🧗 KLETTER- & FREIZEITPARK',
+      signColor: '#b45309',
+      windowItems: ['🧗', '🕸️', '🎪']
+    });
+
+    // 18. Schwimmbad & Sprungbrett (x: 6760)
+    drawShoppingStreetStore({
+      x: 6760,
+      wall: '#f0f9ff',
+      trim: '#0284c7',
+      awningA: '#0ea5e9',
+      awningB: '#ffffff',
+      signText: '🏊 SCHWIMMBAD & SPRUNG',
+      signColor: '#0369a1',
+      windowItems: ['🏊', '🤿', '💦']
+    });
+
+    // 19. Hüpfburgen & Kinderspielplatz (x: 7120)
+    drawShoppingStreetStore({
+      x: 7120,
+      wall: '#fdf2f8',
+      trim: '#db2777',
+      awningA: '#ec4899',
+      awningB: '#fde047',
+      signText: '🏰 HÜPFBURG & SPIELPLATZ',
+      signColor: '#be185d',
+      windowItems: ['🏰', '🛝', '🎠']
+    });
+
     // Shop-specific Festival Decoration (Balloons + Fest Banner above the celebrating shop!)
     const activeFest = FestivalManager.getActiveFestival();
     if (activeFest && activeFest.kind === 'shop') {
@@ -2576,7 +2653,7 @@ export function setupTownScreen(stateManager) {
       ctx.scale(0.84, 0.84);
       renderCharacter(ctx, 0, 0, p.charConfig, {
         frame: animFrame + idx * 23,
-        pose: npcSpeeches.has(p.id) ? 'pet' : 'idle',
+        pose: npcSpeeches.has(p.id) ? 'talk' : 'idle',
         facing: player.x >= p.townX ? 1 : -1
       });
       ctx.restore();
@@ -2695,9 +2772,11 @@ export function setupTownScreen(stateManager) {
     ctx.fillStyle = '#271333';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const zoneLabel = player.x >= STREET_START_X
-      ? '🛍️ EINKAUFSSTRASSE · Geh in die Geschäfte!'
-      : '🏡 WOHNVIERTEL · Weiter rechts ist die Geschäftsstraße!';
+    const zoneLabel = player.x >= 6240
+      ? '🎪 FREIZEIT-BEZIRK · Kletterpark, Schwimmbecken, Hüpfburgen & Vereine!'
+      : player.x >= STREET_START_X
+        ? '🛍️ EINKAUFSSTRASSE · Geh in die Geschäfte!'
+        : '🏡 WOHNVIERTEL · Weiter rechts ist die Geschäftsstraße!';
     ctx.fillText(zoneLabel, w / 2, 21);
     ctx.restore();
 
@@ -2797,6 +2876,10 @@ export function setupTownScreen(stateManager) {
       } else if (payload && payload.from === 'FLEAMARKET') {
         player.x = 2452;
         player.y = 408;
+      } else if (payload && payload.from === 'LEISURE') {
+        const z = payload.leisureZone;
+        player.x = z === 'pool' ? 6760 : z === 'playground' ? 7120 : 6400;
+        player.y = 266;
       } else if (payload && payload.from === 'EDITOR') {
         player.x = 1980;
         player.y = 266;

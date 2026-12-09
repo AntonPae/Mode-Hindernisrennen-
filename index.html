@@ -123,6 +123,7 @@
           <div class="editor-cta-row">
             <button type="button" id="editorGoBoutiqueBtn" class="btn btn-primary btn-large">👗 Neue Outfits in der Mode-Boutique (Stadt-Straße) kaufen</button>
             <button id="toTownBtn" class="btn btn-town btn-large">🏙️ Zur Traumstadt (Einkaufsstraße)</button>
+            <button id="toLeisureBtn" class="btn btn-primary btn-large">🎪 Freizeitpark, Schwimmbad &amp; Vereine</button>
             <button id="toHomeBtn" class="btn btn-home btn-large">🏡 Mein Haus &amp; Garten</button>
             <button id="toIceCreamBtn" class="btn btn-icecream btn-large">🍦 Beruf: Café &amp; Eisdiele</button>
             <button id="toPetSitBtn" class="btn btn-petsit btn-large">🐾 Beruf: Hundesitting bei Nachbarn</button>
@@ -197,6 +198,7 @@
 
           <div class="home-nav-row ice-nav-row">
             <button type="button" id="townToHomeBtn" class="btn btn-home">🏡 Direkt ins Haus</button>
+            <button type="button" id="townToLeisureBtn" class="btn btn-primary">🎪 Freizeitpark &amp; Vereine</button>
             <button type="button" id="townToEditorBtn" class="btn btn-secondary">✏️ Zurück zum Editor</button>
           </div>
         </div>
@@ -941,6 +943,62 @@
           <div id="communityQuickActions" class="community-quick-actions"></div>
           <div id="communityPraktikumBox" class="station-praktikum-box"></div>
           <div id="communityTalkMount"></div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- State: Freizeitpark, Schwimmbad, Hüpfburgen & Freizeit-Organisationen Overlay -->
+    <div id="leisure-screen" class="screen-overlay hidden">
+      <header class="app-header ice-compact-header">
+        <h1 id="leisureTitleEl">🧗 Freizeit- &amp; Kletterpark Traumstadt</h1>
+        <p id="leisureSubtitleEl">Kletteranlagen, Schwimmbecken mit Sprungbrett, Hüpfburgen, Spielplatz &amp; Vereine!</p>
+        <div class="coin-wallet-bar">
+          <span class="coin-pill">🪙 Bargeld: <strong id="leisureCoinsVal">0</strong></span>
+          <span class="bank-pill">🏦 Bank: <strong data-bank-val>0</strong></span>
+          <span class="debt-pill hidden">💸 Schulden: <strong data-debt-val>0</strong></span>
+          <span class="level-pill">🏆 Level <strong id="leisureLevelVal">1</strong></span>
+          <span class="supply-pill">🎪 Vereine: <strong id="leisureClubCountVal">0/3</strong></span>
+        </div>
+        <div id="leisureToast" class="shop-toast hidden"></div>
+      </header>
+
+      <div class="icecream-layout">
+        <div class="ice-stage-column">
+          <div class="home-canvas-card ice-stage-card">
+            <div class="home-task-banner">
+              <span id="leisureStatusText">Lauf zu einer Kletteranlage und drück ▲ Hoch oder klick direkt auf die Wand zum Klettern!</span>
+            </div>
+            <canvas id="leisureCanvas" width="860" height="470"></canvas>
+            <div class="home-walk-pad">
+              <button type="button" id="leisureWalkLeftBtn" class="walk-pad-btn" aria-label="Nach links gehen">◀ Links</button>
+              <button type="button" id="leisureWalkUpBtn" class="walk-pad-btn" aria-label="Hoch klettern oder springen">▲ Hoch</button>
+              <button type="button" id="leisureActionBtn" class="walk-pad-btn walk-pad-action" aria-label="Attraktion nutzen">🧗 Klettern</button>
+              <button type="button" id="leisureWalkDownBtn" class="walk-pad-btn" aria-label="Runter gehen">▼ Runter</button>
+              <button type="button" id="leisureWalkRightBtn" class="walk-pad-btn" aria-label="Nach rechts gehen">Rechts ▶</button>
+            </div>
+          </div>
+
+          <div class="home-nav-row ice-nav-row">
+            <button type="button" id="leisureBackTownBtn" class="btn btn-town">🚪 Raus in die Traumstadt</button>
+            <button type="button" id="leisureToHomeBtn" class="btn btn-home">🏡 Mein Haus &amp; Garten</button>
+            <button type="button" id="leisureToEditorBtn" class="btn btn-secondary">✏️ Zum Editor</button>
+          </div>
+        </div>
+
+        <aside class="ice-menu-column leisure-side-column">
+          <div class="ice-station-tabs leisure-zone-tabs">
+            <button type="button" id="leisureZoneClimbingBtn" class="home-tab-btn active">🧗 Kletterpark</button>
+            <button type="button" id="leisureZonePoolBtn" class="home-tab-btn">🏊 Schwimmbad</button>
+            <button type="button" id="leisureZonePlaygroundBtn" class="home-tab-btn">🏰 Hüpfburgen &amp; Spielplatz</button>
+            <button type="button" id="leisureZoneClubBtn" class="home-tab-btn">🎪 Freizeit-Vereine</button>
+          </div>
+          <div id="leisureQuickActions" class="community-quick-actions leisure-quick-actions"></div>
+          <div class="ice-menu-header">
+            <h2>🎪 Freizeit-Organisationen &amp; Vereine</h2>
+            <span>Tritt einem Verein bei, probier die Anlagen aus &amp; hol dir dein Abzeichen!</span>
+          </div>
+          <div id="leisureOrgsBox" class="leisure-orgs-box"></div>
+          <div id="leisureTalkMount"></div>
         </aside>
       </div>
     </div>

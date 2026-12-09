@@ -607,7 +607,7 @@ export function setupStoreScreen(stateManager) {
     onTalkPerson: async (target, phrase) => {
       player.speechText = phrase;
       player.speechTimer = 135;
-      player.pose = 'pet';
+      player.pose = 'talk';
       player.poseTimer = 20;
       if (target.kind === 'cashier') {
         player.facing = 1;
@@ -662,7 +662,7 @@ export function setupStoreScreen(stateManager) {
 
       player.speechText = `${target.id === 'all' ? 'Alle' : target.name}: ${payload.text}`;
       player.speechTimer = 115;
-      player.pose = 'pet';
+      player.pose = 'talk';
       player.poseTimer = 22;
       petFollowers.issueCommand(target.id, parsed.command, parsed.speech, { x: player.x, y: player.y });
       talkPanel.refresh(`🐾 ${parsed.reply}`);
@@ -800,7 +800,7 @@ export function setupStoreScreen(stateManager) {
       const aisles = getStore().aisles;
       const aisle = aisles[stepIndex % aisles.length];
       navigateInStore(aisle ? aisle.x : 420, 292, () => {
-        player.pose = 'pet';
+        player.pose = 'work';
         player.poseTimer = 26;
         cb();
       });
@@ -818,7 +818,7 @@ export function setupStoreScreen(stateManager) {
       player.speechTimer = dur;
     },
     onWorkTick: () => {
-      player.pose = 'pet';
+      player.pose = 'work';
       player.poseTimer = 24;
       if (Math.random() < 0.45) {
         spawnFX('#10b981', player.x, player.y - 36, 4);
@@ -2474,7 +2474,7 @@ export function setupStoreScreen(stateManager) {
     ctx.scale(0.84, 0.84);
     renderCharacter(ctx, 0, 0, store.cashierConfig, {
       frame: animFrame,
-      pose: scannerBeamTimer > 0 ? 'pet' : 'idle',
+      pose: scannerBeamTimer > 0 ? 'pay' : 'idle',
       facing: -1
     });
     ctx.restore();

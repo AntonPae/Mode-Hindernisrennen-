@@ -188,7 +188,7 @@ export function setupStationScreen(stateManager) {
         : [{ x: 412, y: 292 }, { x: 540, y: 295 }, { x: 690, y: 295 }];
       const spot = spots[stepIndex % spots.length] || { x: 480, y: 295 };
       navigateInStation(spot.x, spot.y, () => {
-        player.pose = 'pet';
+        player.pose = 'work';
         player.poseTimer = 26;
         cb();
       });
@@ -205,7 +205,7 @@ export function setupStationScreen(stateManager) {
       player.speechTimer = dur;
     },
     onWorkTick: () => {
-      player.pose = 'pet';
+      player.pose = 'work';
       player.poseTimer = 24;
       if (Math.random() < 0.45) {
         spawnFX(getMeta().accent, player.x, player.y - 34, 4);

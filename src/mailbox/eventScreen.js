@@ -499,7 +499,7 @@ export function setupEventScreen(stateManager) {
 
     player.speechText = `${petId === 'all' ? 'Alle' : meta.name}: ${cmdPayload.text}`;
     player.speechTimer = 135;
-    player.pose = 'pet';
+    player.pose = 'talk';
     player.poseTimer = 22;
 
     petFollowers.issueCommand(petId, parsed.command, parsed.speech, { x: player.x, y: player.y });
@@ -653,7 +653,7 @@ export function setupEventScreen(stateManager) {
     player.speechText = text.length > 42 ? `${text.slice(0, 39)}…` : text;
     player.speechTimer = 175;
     player.facing = f.x >= player.x ? 1 : -1;
-    player.pose = 'pet';
+    player.pose = 'talk';
     player.poseTimer = 24;
     f.speechText = '💭 …';
     f.speechTimer = 95;
@@ -1442,7 +1442,7 @@ export function setupEventScreen(stateManager) {
       guest.speechText = `Mmmh, danke für ${guest.want.label}! ❤️`;
       guest.speechTimer = 170;
       player.facing = guest.x >= player.x ? 1 : -1;
-      player.pose = 'pet';
+      player.pose = 'pay';
       player.poseTimer = 24;
       score = Math.min(goal, score + 1);
       spawnFX('heart', guest.x, guest.y - 75, 10);
@@ -1483,7 +1483,7 @@ export function setupEventScreen(stateManager) {
     if (!tripState || item.collected || eventCompleted) return;
     item.collected = true;
     score = Math.min(goal, score + 1);
-    player.pose = 'pet';
+    player.pose = 'harvest';
     player.poseTimer = 22;
     spawnFX('confetti', item.x, item.y - 14, 10);
     eventFriends.forEach((f, idx) => { if (idx % 2 === score % 2) f.bounce = 14; });
@@ -1624,7 +1624,7 @@ export function setupEventScreen(stateManager) {
   function digSpot(sp) {
     if (!treasureState || sp.dug || eventCompleted) return;
     sp.dug = true;
-    player.pose = 'pet';
+    player.pose = 'harvest';
     player.poseTimer = 24;
     if (sp.isReal) {
       score += 1;
@@ -1697,7 +1697,7 @@ export function setupEventScreen(stateManager) {
   function checkHideSpot(sp) {
     if (!hideState || sp.checked || eventCompleted) return;
     sp.checked = true;
-    player.pose = 'pet';
+    player.pose = 'work';
     player.poseTimer = 22;
     if (sp.friendId) {
       const f = eventFriends.find((fr) => fr.id === sp.friendId);
@@ -1762,7 +1762,7 @@ export function setupEventScreen(stateManager) {
       }
     } else if (bakeState.step === 2) {
       score += 1;
-      player.pose = 'pet';
+      player.pose = 'pay';
       player.poseTimer = 24;
       eventFriends.forEach((f) => {
         f.bounce = 24;
