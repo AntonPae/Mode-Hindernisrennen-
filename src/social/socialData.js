@@ -1211,7 +1211,42 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
     };
   }
 
-  // 14. Uhrzeit / Wetter / Danke / Tschüss / Hilfe
+  // 14. Komplimente, Lob, Stimmungen & Höflichkeiten
+  if (/(kompliment|hübsch|schön\b|wunderschön|süß|niedlich|nett\b|freundlich|sympathisch|mag dich|hab dich lieb|gefällst|du bist (?:so )?(?:toll|super|lieb|cool|klasse|prima|großartig|beste)|(?:tolles?|cooles?|schönes?|großartiges?|mega)\s+(?:outfit|kleid|frisur|haare|laden|geschäft|arbeit|musik|bild)|danke|vielen dank|lieb von dir|super|toll|klasse|großartig|mega|perfekt)/i.test(q)) {
+    if (/(danke|vielen dank)/i.test(q) && !/(hübsch|schön|süß|toll|cool|lieb|super|kompliment|mag dich)/i.test(q)) {
+      return {
+        reply: `Sehr gern geschehen! Sag mir jederzeit Bescheid, wenn du noch etwas brauchst! 💛✨`,
+        agreesToMoveIn: false
+      };
+    }
+    if (isRoommateNow) {
+      return {
+        reply: pickRotating(`${id}_compliment`, [
+          `Aww, danke für das liebe Kompliment! Mit dir zusammen zu wohnen ist einfach das Beste! 💛🏡`,
+          `Wie süß von dir! Das macht mir richtig gute Laune für den ganzen Tag! 😊✨`
+        ]),
+        agreesToMoveIn: false
+      };
+    }
+    if (scene === 'store') {
+      return {
+        reply: pickRotating(`${id}_compliment`, [
+          `Aww, wie lieb von dir! Vielen Dank für das Kompliment – das freut mich hier im ${shopName} riesig! 🥰✨`,
+          `Oh, dankeschön! So nette Worte machen meinen Tag hier an der Kasse gleich doppelt so schön! 😊💛`
+        ]),
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: pickRotating(`${id}_compliment`, [
+        `Aww, vielen lieben Dank für das Kompliment! Das zaubert mir gerade ein riesiges Lächeln ins Gesicht! 😊💛`,
+        `Wie lieb von dir, das zu sagen! Mit dir zu plaudern tut richtig gut! ✨`
+      ]),
+      agreesToMoveIn: false
+    };
+  }
+
+  // 15. Uhrzeit / Wetter / Verabschiedung / Hilfe
   if (/(wie\s*spät|uhrzeit|welche\s*zeit|wieviel\s*uhr|wie\s*viel\s*uhr)/i.test(q)) {
     let timeStr = '';
     try {
@@ -1236,12 +1271,6 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
       agreesToMoveIn: false
     };
   }
-  if (/(danke|vielen dank|lieb von dir|super|toll|klasse)/i.test(q)) {
-    return {
-      reply: `Sehr gern geschehen! Wenn du noch eine Frage hast, sag mir jederzeit Bescheid! 💛✨`,
-      agreesToMoveIn: false
-    };
-  }
   if (/(hilfe|was soll ich|was kann ich|tipp|wie funktioniert)/i.test(q)) {
     return {
       reply: debt > 0
@@ -1251,39 +1280,73 @@ function buildLocalPersonReply(target, playerText, sceneContext, meta) {
     };
   }
 
-  // 15. Reines Hallo / Begrüßung ohne weitere Spezialfrage
-  const strippedGreeting = q.replace(/[!?.,…\s\u{1F300}-\u{1FAFF}]+/gu, ' ').trim();
-  if (/^(hallo|hi|hey|huhu|guten tag|guten morgen|guten abend|moin|servus|na|na du)(\s+(du|ihr|leute|mia|tom|lina|mila|jonas|paula|max|frieda|weber|kaya))?$/i.test(strippedGreeting)) {
-    if (isRoommateNow) {
-      return {
-        reply: `Hey! Schön, dich zu sehen! Hast du eine Frage oder wollen wir gleich zusammen etwas unternehmen? 🏡😊`,
-        agreesToMoveIn: false
-      };
-    }
-    if (scene === 'store') {
-      return {
-        reply: `Hallo und herzlich willkommen im ${shopName}! Kann ich dir bei Preisen, Produkten, deinen Schulden oder einem Praktikum helfen? 😊`,
-        agreesToMoveIn: false
-      };
-    }
+  // 16. Gefühle & Stimmungen (Aussagen über sich selbst)
+  if (/(langweilig|traurig|schlecht|doof|blöd|ärger|stress)/i.test(q)) {
     return {
-      reply: `Hallo! Schön, dass du mit mir sprichst! Frag mich einfach alles, was du wissen möchtest – zum Beispiel zu Schulden, Geld, Läden oder Tieren. 😊`,
+      reply: `Oh, lass den Kopf nicht hängen! Wie wäre es mit einem Ausflug zu Freunden, einer Runde im Traum-Café oder einer Spritztour durch die Traumstadt? 💛🌈`,
+      agreesToMoveIn: false
+    };
+  }
+  if (/(gute laune|glücklich|fröhlich|freue mich|schöner tag|macht spaß|voll schön)/i.test(q)) {
+    return {
+      reply: `Das freut mich riesig zu hören! Deine gute Laune steckt richtig an – genieß den tollen Tag in Traumstadt! 🌟😊`,
       agreesToMoveIn: false
     };
   }
 
-  // 16. Offene Frage mit Fragezeichen oder Fragewort: direkt auf die Frage eingehen statt Floskel!
-  const looksLikeQuestion = raw.includes('?') || /\b(wie|was|wo|wann|warum|wieso|weshalb|wer|welch|kann|darf|soll|muss|hast|bist|gibt|habe|ist|sind)\b/i.test(q);
-  if (looksLikeQuestion) {
-    const snippet = raw.replace(/\s+/g, ' ').slice(0, 44);
+  // 17. Reines Hallo / Begrüßung ohne weitere Spezialfrage
+  const strippedGreeting = q.replace(/[!?.,…\s\u{1F300}-\u{1FAFF}]+/gu, ' ').trim();
+  if (/^(hallo|hi|hey|huhu|guten tag|guten morgen|guten abend|moin|servus|na|na du)(\s+(du|ihr|leute|mia|tom|lina|mila|jonas|paula|max|frieda|weber|kaya))?$/i.test(strippedGreeting)) {
+    if (isRoommateNow) {
+      return {
+        reply: `Hey! Schön, dich zu sehen! Worüber wollen wir heute plaudern oder was sollen wir unternehmen? 🏡😊`,
+        agreesToMoveIn: false
+      };
+    }
     if (scene === 'store') {
       return {
-        reply: `Gute Frage zu „${snippet}“! Hier im ${shopName} helfe ich dir gern zu Sortiment, Preisen, Praktikum, deinem Kontostand (${bankBalance} 🪙 Bank / ${walletCoins} 🪙 Bargeld) oder deinen Schulden (${debt} 🪙). Frag mich einfach noch genauer! 😊`,
+        reply: `Hallo und herzlich willkommen im ${shopName}! Schau dich gern um oder sag mir Bescheid, wenn du etwas suchst oder wissen möchtest! 😊`,
         agreesToMoveIn: false
       };
     }
     return {
-      reply: `Zu deiner Frage („${snippet}“): Ich helfe dir gern rund um Traumstadt, dein Geld (${walletCoins + bankBalance} 🪙), Schulden (${debt} 🪙), Häuser, Läden, Praktika oder Tiere – schreib mir einfach mit einem dieser Stichwörter! 💬`,
+      reply: `Hallo! Schön, dass du da bist! Worüber möchtest du heute sprechen? 😊`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 18. Echte offene Frage (nur bei Fragezeichen oder echtem Frage-Anfang, NIEMALS bei normalen Aussagen!)
+  const looksLikeQuestion = raw.includes('?') || /^(?:(?:hallo|hey|hi|sag mal|du)[,\s]+)?(?:wie|was|wo|wohin|woher|wann|warum|wieso|weshalb|wer|wen|wem|welch|kannst du|kann ich|darf ich|soll ich|muss ich|hast du|hab ich|habe ich|bist du|ist es|ist das|gibt es)\b/i.test(q);
+  if (looksLikeQuestion) {
+    const snippet = raw.replace(/\s+/g, ' ').slice(0, 44);
+    if (scene === 'store') {
+      return {
+        reply: `Zu „${snippet}“: Hier im ${shopName} helfe ich dir gern bei Preisen, Artikeln, einem Praktikum, deinem Kontostand (${bankBalance} 🪙 Bank / ${walletCoins} 🪙 Bargeld) oder deinen Schulden (${debt} 🪙). 😊`,
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: `Zu „${snippet}“: Ich erzähle dir gern alles über Traumstadt, dein Geld (${walletCoins + bankBalance} 🪙), Schulden (${debt} 🪙), Läden, Praktika oder Tiere – frag mich einfach direkt danach! 💬`,
+      agreesToMoveIn: false
+    };
+  }
+
+  // 19. Normale Aussage / Plauderei (kein Frage-Label, wenn der Spieler einfach etwas erzählt!)
+  if (!isRoommateNow && !newPerson && !neighbor) {
+    if (scene === 'store') {
+      return {
+        reply: pickRotating(`${id}_chat`, [
+          `Wie schön, dass du mir das erzählst! Fühl dich hier im ${shopName} ganz wie zu Hause. 😊🛍️`,
+          `Da hast du recht! Wenn du hier im ${shopName} noch etwas entdecken möchtest, bin ich direkt hier an der Kasse. ✨`
+        ]),
+        agreesToMoveIn: false
+      };
+    }
+    return {
+      reply: pickRotating(`${id}_chat`, [
+        `Das klingt schön! Danke, dass du das mit mir teilst – hab heute eine richtig tolle Zeit in Traumstadt! 😊✨`,
+        `Oh, das ist gut zu wissen! Ich plaudere immer wieder gern mit dir. 💛`
+      ]),
       agreesToMoveIn: false
     };
   }

@@ -154,11 +154,11 @@ export function mountTalkPanel({
           badgeEl.classList.add('hidden');
         }
 
-        inputEl.placeholder = `Frag ${active.name} etwas (antwortet auf jede Frage!)...`;
-        sendBtn.textContent = '💬 Fragen';
+        inputEl.placeholder = `Schreib oder frag ${active.name} etwas...`;
+        sendBtn.textContent = '💬 Sagen';
         lineEl.textContent = customLine || (isRoommate
-          ? `🏡 ${active.name} wohnt mit dir zusammen! Stell jede Frage oder plaudert über euren Tag.`
-          : `💬 Frag ${active.name} alles, was du möchtest${active.isNewPerson ? ' – oder frag nach Zusammenziehen!' : '!'}`);
+          ? `🏡 ${active.name} wohnt mit dir zusammen! Plaudert über euren Tag oder stell jede Frage.`
+          : `💬 Plaudere mit ${active.name} oder frag alles, was du möchtest${active.isNewPerson ? ' – auch nach Zusammenziehen!' : '!'}`);
 
         quickEl.innerHTML = '';
         let phrases;
