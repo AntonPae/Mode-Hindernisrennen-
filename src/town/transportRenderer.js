@@ -989,8 +989,10 @@ export function drawPlayerWithTransport(
   isSick,
   activeTransport,
   baseScale = 0.84,
-  companionRidingPets = []
+  companionRidingPets = [],
+  healthOpts = {}
 ) {
+  const { cast = null, injured = null } = healthOpts || {};
   const meta = getTransportMeta(activeTransport);
   if (!meta) {
     ctx.save();
@@ -1000,7 +1002,9 @@ export function drawPlayerWithTransport(
       frame: animFrame,
       pose: playerPose,
       facing,
-      isSick
+      isSick,
+      cast,
+      injured
     });
     ctx.restore();
     return;
@@ -1041,7 +1045,9 @@ export function drawPlayerWithTransport(
       frame: animFrame,
       pose: meta.charPose,
       facing,
-      isSick
+      isSick,
+      cast,
+      injured
     });
     ctx.restore();
     if (rideList[1]) drawRidingPet(rideList[1], 1);
@@ -1064,6 +1070,8 @@ export function drawPlayerWithTransport(
       pose: 'sit',
       facing,
       isSick,
+      cast,
+      injured,
       hideLegs: true,
       noShadow: true
     });
@@ -1082,7 +1090,9 @@ export function drawPlayerWithTransport(
       frame: animFrame,
       pose: isMoving && meta.variant === 'skates' ? 'walk' : meta.charPose,
       facing,
-      isSick
+      isSick,
+      cast,
+      injured
     });
     ctx.restore();
     rideList.forEach((petEntry, idx) => {

@@ -263,6 +263,121 @@ function getDefaultHomeState() {
   };
 }
 
+export function buildIllnessOrders(kind = 'cold') {
+  const medLabel = kind === 'flu'
+    ? '💊 Fieber-Medizin / Tee einnehmen'
+    : '🍵 Medizin / Tee einnehmen';
+  return [
+    { id: 'med', label: medLabel, done: false, progress: 0, target: 1 },
+    { id: 'rest', label: '😴 Im Bett ausruhen (2x Ruhe)', done: false, progress: 0, target: 2 },
+    { id: 'drink', label: '🥤 Viel trinken (2x trinken)', done: false, progress: 0, target: 2 }
+  ];
+}
+
+export function buildFractureOrders(bodyPart = 'arm') {
+  const partLabel = bodyPart === 'leg' ? 'Bein' : 'Arm';
+  return [
+    { id: 'cast', label: `🩹 Röntgen & Gips am ${partLabel} anlegen`, done: false, progress: 0, target: 1 },
+    { id: 'rest', label: `🛏️ ${partLabel} im Bett schonen (2x Ruhe)`, done: false, progress: 0, target: 2 },
+    { id: 'nourish', label: '🍲 Kräftigend essen & trinken (2x)', done: false, progress: 0, target: 2 }
+  ];
+}
+
+export function buildPetOrders(kind = 'cold') {
+  const isFracture = kind === 'broken_paw';
+  return isFracture
+    ? [
+        { id: 'cast', label: '🩹 Schiene / Verband vom Tierarzt', done: false, progress: 0, target: 1 },
+        { id: 'med', label: '💊 Tier-Medizin geben', done: false, progress: 0, target: 1 },
+        { id: 'care', label: '🤗 Pflegen & Kuscheln (2x)', done: false, progress: 0, target: 2 }
+      ]
+    : [
+        { id: 'med', label: '💊 Tier-Medizin geben', done: false, progress: 0, target: 1 },
+        { id: 'care', label: '🤗 Pflegen & Füttern (2x)', done: false, progress: 0, target: 2 }
+      ];
+}
+
+export function normalizeHealthCondition(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const kind = raw.kind || 'cold';
+  const isFracture = raw.category === 'fracture' || kind === 'broken_arm' || kind === 'broken_leg';
+  const bodyPart = isFracture
+    ? (raw.bodyPart || (kind === 'broken_leg' ? 'leg' : 'arm'))
+    : null;
+  const defaultOrders = isFracture ? buildFractureOrders(bodyPart) : buildIllnessOrders(kind);
+  const rawOrders = Array.isArray(raw.orders) && raw.orders.length > 0 ? raw.orders : defaultOrders;
+  const orders = rawOrders.map((o) => {
+    const target = Number.isFinite(o.target) && o.target > 0 ? o.target : 1;
+    const progress = Math.max(0, Math.min(target, Number.isFinite(o.progress) ? o.progress : (o.done ? target : 0)));
+    return {
+      id: o.id,
+      label: o.label,
+      target,
+      progress,
+      done: Boolean(o.done) || progress >= target
+    };
+  });
+  return {
+    kind,
+    category: isFracture ? 'fracture' : 'illness',
+    bodyPart,
+    label: raw.label || (isFracture ? (bodyPart === 'leg' ? 'Beinbruch' : 'Armbruch') : 'Leichte Erkältung'),
+    sourceLabel: raw.sourceLabel || '',
+    since: raw.since || Date.now(),
+    doctorVisited: Boolean(raw.doctorVisited),
+    hasCast: isFracture ? Boolean(raw.hasCast) : false,
+    doctorAdvice: raw.doctorAdvice || '',
+    disobeyCount: Number.isFinite(raw.disobeyCount) ? raw.disobeyCount : 0,
+    orders
+  };
+}
+
+export function normalizePetHealthCondition(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const kind = raw.kind || 'cold';
+  const isFracture = raw.category === 'fracture' || kind === 'broken_paw';
+  const defaultOrders = buildPetOrders(kind);
+  const rawOrders = Array.isArray(raw.orders) && raw.orders.length > 0 ? raw.orders : defaultOrders;
+  const orders = rawOrders.map((o) => {
+    const target = Number.isFinite(o.target) && o.target > 0 ? o.target : 1;
+    const progress = Math.max(0, Math.min(target, Number.isFinite(o.progress) ? o.progress : (o.done ? target : 0)));
+    return {
+      id: o.id,
+      label: o.label,
+      target,
+      progress,
+      done: Boolean(o.done) || progress >= target
+    };
+  });
+  return {
+    kind,
+    category: isFracture ? 'fracture' : 'illness',
+    label: raw.label || (isFracture ? 'Verstauchte Pfote' : 'Kleiner Schnupfen'),
+    since: raw.since || Date.now(),
+    vetVisited: Boolean(raw.vetVisited),
+    hasCast: isFracture ? Boolean(raw.hasCast) : false,
+    doctorAdvice: raw.doctorAdvice || '',
+    orders
+  };
+}
+
+export function areDoctorOrdersDone(cond) {
+  if (!cond) return false;
+  const visited = cond.doctorVisited !== undefined ? Boolean(cond.doctorVisited) : Boolean(cond.vetVisited);
+  if (!visited) return false;
+  if (!Array.isArray(cond.orders) || cond.orders.length === 0) return true;
+  return cond.orders.every((o) => Boolean(o.done));
+}
+
+export function advanceOrderProgress(cond, orderId, amount = 1) {
+  if (!cond || !Array.isArray(cond.orders)) return { changed: false, completedNow: false };
+  const targetOrder = cond.orders.find((o) => o.id === orderId);
+  if (!targetOrder || targetOrder.done) return { changed: false, completedNow: false };
+  targetOrder.progress = Math.min(targetOrder.target, (targetOrder.progress || 0) + amount);
+  targetOrder.done = targetOrder.progress >= targetOrder.target;
+  return { changed: true, completedNow: targetOrder.done, order: targetOrder };
+}
+
 export const HomeManager = {
   getState() {
     try {
@@ -274,6 +389,12 @@ export const HomeManager = {
       }
       const parsed = JSON.parse(raw);
       const def = getDefaultHomeState();
+      const rawSickPets = parsed.health?.sickPets || {};
+      const normSickPets = {};
+      Object.entries(rawSickPets).forEach(([petId, val]) => {
+        const n = normalizePetHealthCondition(val);
+        if (n) normSickPets[petId] = n;
+      });
       return {
         owned: { ...def.owned, ...(parsed.owned || {}) },
         inventory: { ...def.inventory, ...(parsed.inventory || {}) },
@@ -281,7 +402,8 @@ export const HomeManager = {
         health: {
           ...def.health,
           ...(parsed.health || {}),
-          sickPets: { ...(parsed.health?.sickPets || {}) }
+          playerSick: normalizeHealthCondition(parsed.health?.playerSick),
+          sickPets: normSickPets
         },
         activeTransport: parsed.activeTransport && parsed.activeTransport.id ? parsed.activeTransport : null,
         raceTransport: parsed.raceTransport === 'foot'
@@ -823,20 +945,206 @@ export const HomeManager = {
       const petId = healthyPets[Math.floor(Math.random() * healthyPets.length)];
       const kinds = [
         { kind: 'cold', label: 'Kleiner Schnupfen' },
-        { kind: 'tummy', label: 'Leichtes Bauchweh' }
+        { kind: 'tummy', label: 'Leichtes Bauchweh' },
+        { kind: 'broken_paw', label: 'Verstauchte Pfote' }
       ];
       const pick = kinds[Math.floor(Math.random() * kinds.length)];
-      state.health.sickPets[petId] = { ...pick, since: now };
+      state.health.sickPets[petId] = normalizePetHealthCondition({ ...pick, since: now });
       return { target: 'pet', petId, ...pick };
     }
 
     const pKinds = [
       { kind: 'cold', label: 'Leichte Erkältung' },
-      { kind: 'tired', label: 'Hatschi-Schnupfen' }
+      { kind: 'tired', label: 'Hatschi-Schnupfen' },
+      { kind: 'flu', label: 'Fiebrige Grippe' }
     ];
     const pick = pKinds[Math.floor(Math.random() * pKinds.length)];
-    state.health.playerSick = { ...pick, since: now };
+    state.health.playerSick = normalizeHealthCondition({ ...pick, since: now });
     return { target: 'player', ...pick };
+  },
+
+  getPlayerHealthSummary() {
+    const state = this.getState();
+    const sick = normalizeHealthCondition(state.health?.playerSick);
+    const isFracture = Boolean(sick && sick.category === 'fracture');
+    const hasCast = Boolean(isFracture && sick?.hasCast);
+    const doctorVisited = Boolean(sick?.doctorVisited);
+    const ordersComplete = areDoctorOrdersDone(sick);
+    return {
+      sick,
+      isFracture,
+      hasCast,
+      doctorVisited,
+      ordersComplete,
+      castPart: hasCast ? sick.bodyPart : null,
+      injuredPart: isFracture ? sick.bodyPart : null
+    };
+  },
+
+  getActivityRestriction(activityType = 'sport') {
+    const summary = this.getPlayerHealthSummary();
+    if (!summary.sick) {
+      return { allowed: true };
+    }
+    const label = summary.sick.label;
+    if (!summary.doctorVisited) {
+      return {
+        allowed: false,
+        reason: 'needs_doctor',
+        message: `🏥 Stopp! Du hast ${summary.isFracture ? `einen ${label}` : label}! Geh zuerst zu Dr. Clara in die Arztpraxis!`,
+        summary
+      };
+    }
+    if (!summary.ordersComplete) {
+      const openOrder = summary.sick.orders.find((o) => !o.done);
+      return {
+        allowed: false,
+        reason: 'orders_open',
+        message: `🩺 Hör auf Dr. Clara! Erst zu Hause auskurieren (${openOrder ? openOrder.label : 'Anweisungen befolgen'}) – kein ${activityType === 'runner' ? 'Rennen' : 'Sport'}!`,
+        summary
+      };
+    }
+    return {
+      allowed: false,
+      reason: 'needs_checkup',
+      message: summary.hasCast
+        ? '✅ Alles befolgt! Geh jetzt zu Dr. Clara zur Nachkontrolle & Gipsabnahme – danach darfst du wieder los!'
+        : '✅ Alles befolgt! Geh kurz zu Dr. Clara zur Abschluss-Kontrolle, bevor du wieder Sport machst!',
+      summary
+    };
+  },
+
+  triggerFracture(bodyPart = null, sourceLabel = 'Sturz') {
+    const state = this.getState();
+    const current = normalizeHealthCondition(state.health?.playerSick);
+    if (current && current.category === 'fracture') {
+      // Bereits ein Bruch vorhanden – Belastung verzögert Heilung!
+      if (current.doctorVisited) {
+        const restOrder = current.orders.find((o) => o.id === 'rest');
+        if (restOrder && restOrder.progress > 0) {
+          restOrder.progress = Math.max(0, restOrder.progress - 1);
+          restOrder.done = false;
+        }
+      }
+      current.disobeyCount = (current.disobeyCount || 0) + 1;
+      state.health.playerSick = current;
+      this.saveState(state);
+      window.dispatchEvent(new CustomEvent('runner:health-updated', { detail: state.health }));
+      return { alreadyBroken: true, fracture: current, delayed: true };
+    }
+    const part = bodyPart === 'leg' || bodyPart === 'arm'
+      ? bodyPart
+      : (Math.random() < 0.5 ? 'arm' : 'leg');
+    const kind = part === 'leg' ? 'broken_leg' : 'broken_arm';
+    const label = part === 'leg' ? 'Beinbruch' : 'Armbruch';
+    const fracture = normalizeHealthCondition({
+      kind,
+      category: 'fracture',
+      bodyPart: part,
+      label,
+      sourceLabel,
+      since: Date.now(),
+      doctorVisited: false,
+      hasCast: false,
+      doctorAdvice: 'Sofort zu Dr. Clara in die Arztpraxis zum Röntgen & Gips anlegen!',
+      orders: buildFractureOrders(part)
+    });
+    if (!state.health) state.health = { playerSick: null, sickPets: {}, lastSickTime: 0, ticksSinceSickCheck: 0 };
+    state.health.playerSick = fracture;
+    state.health.lastSickTime = Date.now();
+    this.saveState(state);
+    window.dispatchEvent(new CustomEvent('runner:health-updated', { detail: state.health }));
+    return { alreadyBroken: false, fracture };
+  },
+
+  recordDisobeyDoctor(reason = 'Belastung') {
+    const state = this.getState();
+    const sick = normalizeHealthCondition(state.health?.playerSick);
+    if (!sick) return { ok: false };
+    sick.disobeyCount = (sick.disobeyCount || 0) + 1;
+    let delayed = false;
+    if (sick.doctorVisited) {
+      const restOrder = sick.orders.find((o) => o.id === 'rest');
+      if (restOrder && restOrder.progress > 0) {
+        restOrder.progress = Math.max(0, restOrder.progress - 1);
+        restOrder.done = false;
+        delayed = true;
+      }
+    }
+    state.health.playerSick = sick;
+    this.saveState(state);
+    window.dispatchEvent(new CustomEvent('runner:health-updated', { detail: state.health }));
+    return { ok: true, sick, delayed, reason };
+  },
+
+  takeHomeMedicine() {
+    const state = this.getState();
+    const sick = normalizeHealthCondition(state.health?.playerSick);
+    if (!sick) {
+      return { ok: false, reason: 'healthy' };
+    }
+    if (!sick.doctorVisited) {
+      return { ok: false, reason: 'needs_doctor', sick };
+    }
+    if (sick.category === 'fracture') {
+      return { ok: false, reason: 'fracture_needs_rest', sick };
+    }
+    const medOrder = sick.orders.find((o) => o.id === 'med');
+    if (medOrder?.done) {
+      return { ok: false, reason: 'already_taken', sick };
+    }
+    const meds = state.inventory.medicine || 0;
+    if (meds <= 0) {
+      return { ok: false, reason: 'no_medicine', sick };
+    }
+    state.inventory.medicine = meds - 1;
+    advanceOrderProgress(sick, 'med', 1);
+    state.health.playerSick = sick;
+    state.needs.energy = Math.min(100, (state.needs.energy ?? 80) + 10);
+    this.saveState(state);
+    EarnMoneyManager.recordEvent({ care: 1 });
+    window.dispatchEvent(new CustomEvent('runner:health-updated', { detail: state.health }));
+    return {
+      ok: true,
+      remainingMed: state.inventory.medicine,
+      sick,
+      readyForCheckup: areDoctorOrdersDone(sick)
+    };
+  },
+
+  giveHomePetMedicine(petId = null) {
+    const state = this.getState();
+    const sickMap = state.health?.sickPets || {};
+    const targetId = petId && sickMap[petId] ? petId : Object.keys(sickMap)[0];
+    if (!targetId || !sickMap[targetId]) {
+      return { ok: false, reason: 'healthy' };
+    }
+    const cond = normalizePetHealthCondition(sickMap[targetId]);
+    if (!cond.vetVisited) {
+      return { ok: false, reason: 'needs_vet', petId: targetId, cond };
+    }
+    const medOrder = cond.orders.find((o) => o.id === 'med');
+    if (medOrder?.done) {
+      return { ok: false, reason: 'already_taken', petId: targetId, cond };
+    }
+    const meds = state.inventory.petMedicine || 0;
+    if (meds <= 0) {
+      return { ok: false, reason: 'no_medicine', petId: targetId, cond };
+    }
+    state.inventory.petMedicine = meds - 1;
+    advanceOrderProgress(cond, 'med', 1);
+    state.health.sickPets[targetId] = cond;
+    state.needs.petCare = Math.min(100, (state.needs.petCare ?? 80) + 12);
+    this.saveState(state);
+    EarnMoneyManager.recordEvent({ care: 1 });
+    window.dispatchEvent(new CustomEvent('runner:health-updated', { detail: state.health }));
+    return {
+      ok: true,
+      petId: targetId,
+      cond,
+      remainingMed: state.inventory.petMedicine,
+      readyForCheckup: areDoctorOrdersDone(cond)
+    };
   },
 
   onRunCompleted() {
@@ -874,9 +1182,7 @@ export const HomeManager = {
         const hasPetBed = this.hasItem('petItems', 'pet_bed') || this.hasItem('petItems', 'pet_cushion');
         state.needs.petEnergy = Math.min(100, (state.needs.petEnergy ?? 88) + (hasPetBed ? 14 : 10));
       }
-      if (state.needs.energy >= 95 && state.health?.playerSick) {
-        state.health.playerSick = null;
-      }
+      // Wichtig: Krankheit & Brüche heilen NIEMALS einfach automatisch beim Schlafen!
     } else {
       state.needs.energy = Math.max(8, (state.needs.energy ?? 88) - 1);
       if (state.owned.pets.length > 0) {
@@ -898,56 +1204,151 @@ export const HomeManager = {
       const hasPetBed = this.hasItem('petItems', 'pet_bed') || this.hasItem('petItems', 'pet_cushion');
       state.needs.petEnergy = Math.min(100, (state.needs.petEnergy ?? 88) + (hasPetBed ? 9 : 6));
     }
-    let recovered = false;
-    if (state.needs.energy >= 92 && state.health?.playerSick) {
-      state.health.playerSick = null;
-      recovered = true;
+
+    // Schlafen heilt NICHT einfach von selbst – aber wenn Dr. Clara Ruhe verordnet hat, zählt die Bettruhe!
+    let restProgressed = false;
+    let restCompletedNow = false;
+    let needsDoctor = false;
+    let readyForCheckup = false;
+
+    const sick = normalizeHealthCondition(state.health?.playerSick);
+    if (sick) {
+      if (sick.doctorVisited) {
+        const res = advanceOrderProgress(sick, 'rest', 1);
+        restProgressed = res.changed;
+        restCompletedNow = res.completedNow;
+        state.health.playerSick = sick;
+        readyForCheckup = areDoctorOrdersDone(sick);
+      } else {
+        needsDoctor = true;
+      }
     }
-    const sickIds = Object.keys(state.health?.sickPets || {});
-    if (state.needs.petEnergy >= 94 && sickIds.length > 0) {
-      state.health.sickPets = {};
-      recovered = true;
-    }
+
+    // Auch kranke Haustiere können durch Ruhe nach Tierarzt-Besuch ihre Ruhe-/Pflegepunkte sammeln
+    Object.entries(state.health?.sickPets || {}).forEach(([petId, pCond]) => {
+      const norm = normalizePetHealthCondition(pCond);
+      if (norm && norm.vetVisited) {
+        advanceOrderProgress(norm, 'care', 1);
+        state.health.sickPets[petId] = norm;
+      }
+    });
+
     this.saveState(state);
+    if (restProgressed) {
+      window.dispatchEvent(new CustomEvent('runner:health-updated', { detail: state.health }));
+    }
     const praktikumReady = PraktikumManager.advanceOvernightAll();
-    return { state, recovered, praktikumReady };
+    return {
+      state,
+      recovered: false,
+      restProgressed,
+      restCompletedNow,
+      needsDoctor,
+      readyForCheckup,
+      praktikumReady
+    };
   },
 
   healPlayerAtClinic({ useMedicine = true, feeCoins = 5 } = {}) {
     const state = this.getState();
-    const wasSick = Boolean(state.health?.playerSick);
-    const meds = state.inventory.medicine || 0;
-    let paidCoins = 0;
-    let usedMed = false;
+    const sick = normalizeHealthCondition(state.health?.playerSick);
+    if (!state.health) state.health = { playerSick: null, sickPets: {}, lastSickTime: 0, ticksSinceSickCheck: 0 };
 
-    if (useMedicine && meds > 0) {
-      state.inventory.medicine = meds - 1;
-      usedMed = true;
-    } else if (feeCoins > 0) {
+    // Fall 1: Spieler ist gesund -> Vorsorge-Checkup
+    if (!sick) {
+      let paidCoins = 0;
       const coins = ShopManager.getCoins();
-      if (coins >= feeCoins) {
-        ShopManager.setCoins(coins - feeCoins);
-        paidCoins = feeCoins;
-      } else if (coins > 0) {
-        // Soziale Praxis-Gebühr: nimmt höchstens so viel Bargeld wie da ist, man bleibt nie krank stecken!
-        paidCoins = coins;
-        ShopManager.setCoins(0);
+      if (feeCoins > 0 && coins > 0) {
+        paidCoins = Math.min(coins, feeCoins);
+        ShopManager.setCoins(coins - paidCoins);
       }
+      state.needs.energy = Math.min(100, (state.needs.energy ?? 80) + 12);
+      state.needs.hunger = Math.min(100, (state.needs.hunger ?? 70) + 8);
+      this.saveState(state);
+      ShopManager.recordProgress(0, 1);
+      window.dispatchEvent(new CustomEvent('runner:coins-updated'));
+      return { ok: true, mode: 'checkup', wasSick: false, usedMed: false, paidCoins, state };
     }
 
-    if (!state.health) state.health = { playerSick: null, sickPets: {}, lastSickTime: 0, ticksSinceSickCheck: 0 };
+    // Fall 2: Erstbesuch bei Dr. Clara -> Diagnose, Gips anlegen oder Arzt-Plan verschreiben!
+    if (!sick.doctorVisited) {
+      const meds = state.inventory.medicine || 0;
+      let paidCoins = 0;
+      let usedMed = false;
+      if (sick.category !== 'fracture' && useMedicine && meds > 0) {
+        state.inventory.medicine = meds - 1;
+        usedMed = true;
+      } else if (feeCoins > 0) {
+        const coins = ShopManager.getCoins();
+        if (coins >= feeCoins) {
+          ShopManager.setCoins(coins - feeCoins);
+          paidCoins = feeCoins;
+        } else if (coins > 0) {
+          paidCoins = coins;
+          ShopManager.setCoins(0);
+        }
+      }
+
+      sick.doctorVisited = true;
+      if (sick.category === 'fracture') {
+        sick.hasCast = true;
+        advanceOrderProgress(sick, 'cast', 1);
+        const partName = sick.bodyPart === 'leg' ? 'Bein' : 'Arm';
+        sick.doctorAdvice = `Dr. Claras Anweisung: Weißer Gips am ${partName} angelegt! Zu Hause 2x im Bett ausruhen, 2x kräftigend essen/trinken & KEIN Sport – dann zur Gipsabnahme wieder herkommen!`;
+      } else {
+        if (usedMed) {
+          advanceOrderProgress(sick, 'med', 1);
+        }
+        sick.doctorAdvice = 'Dr. Claras Anweisung: Medizin nehmen, 2x im Bett ausruhen, 2x viel trinken & kein Rennen – danach kurz zur Nachkontrolle kommen!';
+      }
+
+      state.health.playerSick = sick;
+      this.saveState(state);
+      ShopManager.recordProgress(0, 1);
+      EarnMoneyManager.recordEvent({ care: 1 });
+      window.dispatchEvent(new CustomEvent('runner:coins-updated'));
+      window.dispatchEvent(new CustomEvent('runner:health-updated', { detail: state.health }));
+      return {
+        ok: true,
+        mode: 'prescribed',
+        wasSick: true,
+        wasFracture: sick.category === 'fracture',
+        usedMed,
+        paidCoins,
+        sick,
+        state
+      };
+    }
+
+    // Fall 3: Spieler kommt zurück, hat aber Dr. Claras Anweisungen noch nicht alle erfüllt!
+    if (!areDoctorOrdersDone(sick)) {
+      const missingOrders = sick.orders.filter((o) => !o.done);
+      return {
+        ok: false,
+        reason: 'orders_incomplete',
+        sick,
+        missingOrders,
+        state
+      };
+    }
+
+    // Fall 4: Alle Anweisungen erfüllt -> Abschluss-Kontrolle & Gipsabnahme / vollständige Heilung!
+    const wasFracture = sick.category === 'fracture';
     state.health.playerSick = null;
-    state.needs.energy = Math.min(100, (state.needs.energy ?? 80) + (wasSick ? 26 : 12));
+    state.needs.energy = Math.min(100, (state.needs.energy ?? 80) + 26);
     state.needs.hunger = Math.min(100, (state.needs.hunger ?? 70) + 10);
     this.saveState(state);
-    ShopManager.recordProgress(0, 1);
+    ShopManager.recordProgress(0, 2);
     EarnMoneyManager.recordEvent({ care: 1 });
     window.dispatchEvent(new CustomEvent('runner:coins-updated'));
+    window.dispatchEvent(new CustomEvent('runner:health-updated', { detail: state.health }));
     return {
       ok: true,
-      wasSick,
-      usedMed,
-      paidCoins,
+      mode: 'healed',
+      wasSick: true,
+      wasFracture,
+      usedMed: false,
+      paidCoins: 0,
       remainingMed: state.inventory.medicine,
       state
     };
@@ -958,39 +1359,109 @@ export const HomeManager = {
     const sickMap = state.health?.sickPets || {};
     const sickIds = petId === 'all' ? Object.keys(sickMap) : (sickMap[petId] ? [petId] : []);
     const targetId = sickIds[0] || (petId !== 'all' ? petId : (state.owned.pets?.[0] || state.owned.mounts?.[0] || null));
-    const wasSick = Boolean(targetId && sickMap[targetId]);
-    const meds = state.inventory.petMedicine || 0;
-    let paidCoins = 0;
-    let usedMed = false;
+    const rawCond = targetId ? sickMap[targetId] : null;
+    const cond = normalizePetHealthCondition(rawCond);
+    const item = HOME_CATALOG.pets.find((p) => p.id === targetId) || HOME_CATALOG.mounts.find((m) => m.id === targetId);
 
-    if (useMedicine && meds > 0) {
-      state.inventory.petMedicine = meds - 1;
-      usedMed = true;
-    } else if (feeCoins > 0) {
+    // Gesundes Tier -> Vorsorge-Check
+    if (!cond) {
+      let paidCoins = 0;
       const coins = ShopManager.getCoins();
-      if (coins >= feeCoins) {
-        ShopManager.setCoins(coins - feeCoins);
-        paidCoins = feeCoins;
-      } else if (coins > 0) {
-        paidCoins = coins;
-        ShopManager.setCoins(0);
+      if (feeCoins > 0 && coins > 0) {
+        paidCoins = Math.min(coins, feeCoins);
+        ShopManager.setCoins(coins - paidCoins);
       }
+      state.needs.petCare = Math.min(100, (state.needs.petCare ?? 80) + 14);
+      state.needs.petEnergy = Math.min(100, (state.needs.petEnergy ?? 80) + 12);
+      this.saveState(state);
+      ShopManager.recordProgress(0, 1);
+      window.dispatchEvent(new CustomEvent('runner:coins-updated'));
+      return { ok: true, mode: 'checkup', petId: targetId, item, wasSick: false, usedMed: false, paidCoins, state };
     }
 
+    // Erstbesuch bei Dr. Pfote -> Diagnose & Pflegeplan
+    if (!cond.vetVisited) {
+      const meds = state.inventory.petMedicine || 0;
+      let paidCoins = 0;
+      let usedMed = false;
+      if (useMedicine && meds > 0) {
+        state.inventory.petMedicine = meds - 1;
+        usedMed = true;
+      } else if (feeCoins > 0) {
+        const coins = ShopManager.getCoins();
+        if (coins >= feeCoins) {
+          ShopManager.setCoins(coins - feeCoins);
+          paidCoins = feeCoins;
+        } else if (coins > 0) {
+          paidCoins = coins;
+          ShopManager.setCoins(0);
+        }
+      }
+      cond.vetVisited = true;
+      if (cond.category === 'fracture') {
+        cond.hasCast = true;
+        advanceOrderProgress(cond, 'cast', 1);
+      }
+      if (usedMed) {
+        advanceOrderProgress(cond, 'med', 1);
+      }
+      cond.doctorAdvice = 'Dr. Pfotes Plan: Zuhause liebevoll pflegen/füttern, Tier-Medizin geben & dann zur Nachkontrolle wiederkommen!';
+      state.health.sickPets[targetId] = cond;
+      this.saveState(state);
+      ShopManager.recordProgress(0, 1);
+      EarnMoneyManager.recordEvent({ care: 1 });
+      window.dispatchEvent(new CustomEvent('runner:coins-updated'));
+      window.dispatchEvent(new CustomEvent('runner:health-updated', { detail: state.health }));
+      return {
+        ok: true,
+        mode: 'prescribed',
+        petId: targetId,
+        item,
+        wasSick: true,
+        cond,
+        usedMed,
+        paidCoins,
+        state
+      };
+    }
+
+    // Nachkontrolle vor Erfüllung des Plans -> freundlich erinnern
+    if (!areDoctorOrdersDone(cond)) {
+      const missingOrders = cond.orders.filter((o) => !o.done);
+      return {
+        ok: false,
+        reason: 'orders_incomplete',
+        petId: targetId,
+        item,
+        cond,
+        missingOrders,
+        state
+      };
+    }
+
+    // Alle Anweisungen erfüllt -> Geheilt!
     if (targetId && state.health?.sickPets?.[targetId]) {
       delete state.health.sickPets[targetId];
-    } else if (petId === 'all' && state.health) {
-      state.health.sickPets = {};
     }
-    state.needs.petCare = Math.min(100, (state.needs.petCare ?? 80) + (wasSick ? 28 : 14));
-    state.needs.petEnergy = Math.min(100, (state.needs.petEnergy ?? 80) + (wasSick ? 24 : 12));
+    state.needs.petCare = Math.min(100, (state.needs.petCare ?? 80) + 28);
+    state.needs.petEnergy = Math.min(100, (state.needs.petEnergy ?? 80) + 24);
     this.saveState(state);
-    ShopManager.recordProgress(0, 1);
+    ShopManager.recordProgress(0, 2);
     EarnMoneyManager.recordEvent({ care: 1 });
     window.dispatchEvent(new CustomEvent('runner:coins-updated'));
+    window.dispatchEvent(new CustomEvent('runner:health-updated', { detail: state.health }));
     window.dispatchEvent(new CustomEvent('runner:pets-updated', { detail: { companionPets: state.companionPets } }));
-    const item = HOME_CATALOG.pets.find((p) => p.id === targetId) || HOME_CATALOG.mounts.find((m) => m.id === targetId);
-    return { ok: true, petId: targetId, item, wasSick, usedMed, paidCoins, remainingMed: state.inventory.petMedicine, state };
+    return {
+      ok: true,
+      mode: 'healed',
+      petId: targetId,
+      item,
+      wasSick: true,
+      usedMed: false,
+      paidCoins: 0,
+      remainingMed: state.inventory.petMedicine,
+      state
+    };
   },
 
   healPlayer() {
@@ -1009,26 +1480,47 @@ export const HomeManager = {
     }
     state.inventory.fridgeSnacks = snacks - 1;
     state.needs.hunger = Math.min(100, (state.needs.hunger || 0) + 25);
+    const sick = normalizeHealthCondition(state.health?.playerSick);
+    let doctorOrderUpdated = false;
+    if (sick && sick.doctorVisited && sick.category === 'fracture') {
+      const res = advanceOrderProgress(sick, 'nourish', 1);
+      doctorOrderUpdated = res.changed;
+      state.health.playerSick = sick;
+    }
     this.saveState(state);
     EarnMoneyManager.recordEvent({ care: 1 });
-    return { ok: true, remaining: state.inventory.fridgeSnacks, state };
+    if (doctorOrderUpdated) {
+      window.dispatchEvent(new CustomEvent('runner:health-updated', { detail: state.health }));
+    }
+    return { ok: true, remaining: state.inventory.fridgeSnacks, doctorOrderUpdated, state };
   },
 
   drinkBeverage() {
     const state = this.getState();
     const drinks = state.inventory.drinks || 0;
+    let usedStock = false;
     if (drinks > 0) {
       state.inventory.drinks = drinks - 1;
       state.needs.thirst = Math.min(100, (state.needs.thirst ?? 80) + 36);
       state.needs.energy = Math.min(100, (state.needs.energy ?? 88) + 4);
-      this.saveState(state);
-      EarnMoneyManager.recordEvent({ care: 1 });
-      return { ok: true, usedStock: true, remaining: state.inventory.drinks, bonusCoins: 0, state };
+      usedStock = true;
+    } else {
+      state.needs.thirst = Math.min(100, (state.needs.thirst ?? 80) + 22);
     }
-    state.needs.thirst = Math.min(100, (state.needs.thirst ?? 80) + 22);
+    const sick = normalizeHealthCondition(state.health?.playerSick);
+    let doctorOrderUpdated = false;
+    if (sick && sick.doctorVisited) {
+      const orderId = sick.category === 'fracture' ? 'nourish' : 'drink';
+      const res = advanceOrderProgress(sick, orderId, 1);
+      doctorOrderUpdated = res.changed;
+      state.health.playerSick = sick;
+    }
     this.saveState(state);
     EarnMoneyManager.recordEvent({ care: 1 });
-    return { ok: true, usedStock: false, remaining: 0, bonusCoins: 0, state };
+    if (doctorOrderUpdated) {
+      window.dispatchEvent(new CustomEvent('runner:health-updated', { detail: state.health }));
+    }
+    return { ok: true, usedStock, remaining: state.inventory.drinks || 0, bonusCoins: 0, doctorOrderUpdated, state };
   },
 
   cookMeal() {
@@ -1043,11 +1535,21 @@ export const HomeManager = {
     const bonusCoins = 1 + (hasKitchen && hasBbq ? 1 : 0);
     state.needs.hunger = Math.min(100, state.needs.hunger + heal);
     state.needs.cleanliness = Math.max(10, state.needs.cleanliness - 5);
+    const sick = normalizeHealthCondition(state.health?.playerSick);
+    let doctorOrderUpdated = false;
+    if (sick && sick.doctorVisited && sick.category === 'fracture') {
+      const res = advanceOrderProgress(sick, 'nourish', 1);
+      doctorOrderUpdated = res.changed;
+      state.health.playerSick = sick;
+    }
     this.saveState(state);
     BankManager.depositEarned(bonusCoins, '🍳 Haus-Kochen');
     ShopManager.recordProgress(0, 1);
     EarnMoneyManager.recordEvent({ care: 1 });
-    return { ok: true, bonusCoins, state };
+    if (doctorOrderUpdated) {
+      window.dispatchEvent(new CustomEvent('runner:health-updated', { detail: state.health }));
+    }
+    return { ok: true, bonusCoins, doctorOrderUpdated, state };
   },
 
   cleanHouse() {
@@ -1081,6 +1583,13 @@ export const HomeManager = {
     const boost = hasBowl ? 50 : 35;
     const bonusCoins = 1 + (hasFountain ? 1 : 0);
     state.needs.petCare = Math.min(100, state.needs.petCare + boost);
+    Object.entries(state.health?.sickPets || {}).forEach(([petId, pCond]) => {
+      const norm = normalizePetHealthCondition(pCond);
+      if (norm && norm.vetVisited) {
+        advanceOrderProgress(norm, 'care', 1);
+        state.health.sickPets[petId] = norm;
+      }
+    });
     this.saveState(state);
     BankManager.depositEarned(bonusCoins, '🦴 Tierfütterung');
     ShopManager.recordProgress(0, 1);
@@ -1094,6 +1603,13 @@ export const HomeManager = {
       return { ok: false, reason: 'no_pets' };
     }
     state.needs.petCare = Math.min(100, state.needs.petCare + 15);
+    Object.entries(state.health?.sickPets || {}).forEach(([petId, pCond]) => {
+      const norm = normalizePetHealthCondition(pCond);
+      if (norm && norm.vetVisited) {
+        advanceOrderProgress(norm, 'care', 1);
+        state.health.sickPets[petId] = norm;
+      }
+    });
     this.saveState(state);
     ShopManager.recordProgress(0, 1);
     EarnMoneyManager.recordEvent({ care: 1 });

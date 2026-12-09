@@ -98,6 +98,11 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
   let squashX = 1;
   let squashY = 1;
   let propType = null; // 'spoon' | 'broom' | 'can' | 'cup' | 'plate' | 'coin' | 'wrench' | 'stethoscope' | 'basket'
+  const castPart = animationState.cast === 'arm' || animationState.cast === 'leg' ? animationState.cast : null;
+  const injuredPart = !castPart && (animationState.injured === 'arm' || animationState.injured === 'leg')
+    ? animationState.injured
+    : null;
+  const activeLimbIssue = castPart || injuredPart;
 
   if (pose === 'run') {
     const cyc = f * 0.27;
@@ -400,6 +405,19 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
     headTilt = breathe * 0.025;
   }
 
+  // Realistic protective posture when wearing a cast or nursing an untreated fracture
+  if (activeLimbIssue === 'arm' && pose !== 'sleep' && pose !== 'swim' && pose !== 'dive') {
+    frontUpperArm = 0.14;
+    frontElbow = -1.36;
+  }
+  if (activeLimbIssue === 'leg' && (pose === 'walk' || pose === 'run')) {
+    const limp = Math.sin(f * 0.16);
+    frontThigh = limp * 0.18 - 0.04;
+    frontKnee = 0.14;
+    torsoBounce += Math.max(0, -limp) * 3.2 * scaleY;
+    leanAngle += 0.05;
+  }
+
   ctx.scale(squashX, squashY);
 
   // Soft Ambient Ground Shadow (suppressed while lying, swimming, or diving)
@@ -471,7 +489,7 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
       true
     );
 
-    // 5. Front Leg & Shoe
+    // 5. Front Leg & Shoe (with cast or injury indicator if applicable)
     drawArticulatedLeg(
       ctx,
       hipHalfW * 0.36,
@@ -483,7 +501,10 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
       frontKnee,
       playerConfig.clothes.pants,
       playerConfig.clothes.shoes,
-      false
+      false,
+      castPart === 'leg',
+      injuredPart === 'leg',
+      f
     );
   }
 
@@ -500,7 +521,22 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
     f
   );
 
-  // 7. Front Arm (with interactive prop if cooking/cleaning/watering)
+  // Supportive blue arm sling strap across torso if wearing an arm cast
+  if (castPart === 'arm' && pose !== 'sleep' && pose !== 'swim' && pose !== 'dive') {
+    ctx.save();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 4.2 * scaleX;
+    ctx.beginPath();
+    ctx.moveTo(-shoulderHalfW * 0.35, shoulderY + 1);
+    ctx.quadraticCurveTo(shoulderHalfW * 0.25, shoulderY + torsoH * 0.45, shoulderHalfW * 0.72, shoulderY + torsoH * 0.62);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 7. Front Arm (with plaster cast / injury indicator or interactive prop)
   drawArticulatedArm(
     ctx,
     shoulderHalfW * 0.76,
@@ -513,7 +549,9 @@ export function renderCharacter(ctx, x, y, playerConfig, animationState = { fram
     playerConfig.clothes.top,
     false,
     propType,
-    f
+    f,
+    castPart === 'arm',
+    injuredPart === 'arm'
   );
 
   // 8. Sculpted 3/4 Animated Feature Head, Face & Front Hair
@@ -895,7 +933,7 @@ function drawStickerGraphic(ctx, type) {
   ctx.restore();
 }
 
-function drawArticulatedArm(ctx, shX, shY, thick, upperLen, foreLen, upperAngle, elbowAngle, topConfig, isBack, propType, frame = 0) {
+function drawArticulatedArm(ctx, shX, shY, thick, upperLen, foreLen, upperAngle, elbowAngle, topConfig, isBack, propType, frame = 0, hasCast = false, hasInjury = false) {
   ctx.save();
   ctx.translate(shX, shY);
   ctx.rotate(upperAngle);
@@ -972,6 +1010,42 @@ function drawArticulatedArm(ctx, shX, shY, thick, upperLen, foreLen, upperAngle,
     ctx.quadraticCurveTo(0, foreLen + 3, -thick * 0.34, foreLen);
     ctx.closePath();
     ctx.fill();
+  }
+
+  // White Plaster Cast on Forearm (Gipsverband!)
+  if (!isBack && hasCast) {
+    const castGrad = ctx.createLinearGradient(-thick * 0.7, 0, thick * 0.7, 0);
+    castGrad.addColorStop(0, '#e2e8f0');
+    castGrad.addColorStop(0.45, '#ffffff');
+    castGrad.addColorStop(1, '#cbd5e1');
+    ctx.fillStyle = castGrad;
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-thick * 0.64, -2, thick * 1.28, foreLen + 3, [4]);
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle bandage wrap lines & friendly heart doodle on cast
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+    ctx.lineWidth = 1;
+    for (let wy = 4; wy < foreLen - 2; wy += 5.5) {
+      ctx.beginPath();
+      ctx.moveTo(-thick * 0.54, wy);
+      ctx.lineTo(thick * 0.54, wy + 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(0, foreLen * 0.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (!isBack && hasInjury) {
+    const pulse = 0.45 + 0.35 * Math.sin(frame * 0.22);
+    ctx.strokeStyle = `rgba(244, 63, 94, ${pulse})`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(0, foreLen * 0.5, thick * 0.88, foreLen * 0.45, 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   // Sculpted Hand (palm + gentle thumb)
@@ -1149,7 +1223,7 @@ function drawArticulatedArm(ctx, shX, shY, thick, upperLen, foreLen, upperAngle,
   ctx.restore();
 }
 
-function drawArticulatedLeg(ctx, hipX, hipY, thick, thighLen, calfLen, thighAngle, kneeAngle, pantsConfig, shoesConfig, isBack) {
+function drawArticulatedLeg(ctx, hipX, hipY, thick, thighLen, calfLen, thighAngle, kneeAngle, pantsConfig, shoesConfig, isBack, hasCast = false, hasInjury = false, frame = 0) {
   ctx.save();
   ctx.translate(hipX, hipY);
   ctx.rotate(thighAngle);
@@ -1215,6 +1289,41 @@ function drawArticulatedLeg(ctx, hipX, hipY, thick, thighLen, calfLen, thighAngl
   if (style === 'sweatpants') {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
     ctx.fillRect(thick * 0.12, 0, 2.2, calfLen - 3);
+  }
+
+  // White Plaster Leg Cast (Beingips!)
+  if (!isBack && hasCast) {
+    const legCastGrad = ctx.createLinearGradient(-thick * 0.65, 0, thick * 0.65, 0);
+    legCastGrad.addColorStop(0, '#e2e8f0');
+    legCastGrad.addColorStop(0.45, '#ffffff');
+    legCastGrad.addColorStop(1, '#cbd5e1');
+    ctx.fillStyle = legCastGrad;
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(-thick * 0.64, -3, thick * 1.28, calfLen + 4, [5]);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+    ctx.lineWidth = 1.1;
+    for (let wy = 4; wy < calfLen - 2; wy += 6) {
+      ctx.beginPath();
+      ctx.moveTo(-thick * 0.56, wy);
+      ctx.lineTo(thick * 0.56, wy + 2.5);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#ec4899';
+    ctx.beginPath();
+    ctx.arc(1, calfLen * 0.48, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (!isBack && hasInjury) {
+    const pulse = 0.45 + 0.35 * Math.sin(frame * 0.22);
+    ctx.strokeStyle = `rgba(244, 63, 94, ${pulse})`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(0, calfLen * 0.5, thick * 0.88, calfLen * 0.46, 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   // Foot & Sculpted Shoe at Ankle

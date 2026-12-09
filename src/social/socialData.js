@@ -1,4 +1,9 @@
-import { HomeManager } from '../home/homeData.js';
+import {
+  HomeManager,
+  normalizeHealthCondition,
+  areDoctorOrdersDone,
+  advanceOrderProgress
+} from '../home/homeData.js';
 import { FamilyManager } from '../home/familyData.js';
 import { ShopManager } from '../editor/shopData.js';
 import { BankManager } from '../economy/bankData.js';
@@ -386,6 +391,9 @@ export const SocialManager = {
     if (!person) return null;
 
     const life = state.roommateLife || getDefaultRoommateLife();
+    if (life.sick) {
+      life.sick = normalizeHealthCondition(life.sick);
+    }
     const now = Date.now();
     let changed = false;
 
@@ -434,10 +442,10 @@ export const SocialManager = {
 
     const kinds = [
       { kind: 'cold', label: 'Leichte Erkältung' },
-      { kind: 'tummy', label: 'Kleines Bauchweh' }
+      { kind: 'flu', label: 'Fiebrige Grippe' }
     ];
     const pick = kinds[Math.floor(Math.random() * kinds.length)];
-    life.sick = { ...pick, since: now };
+    life.sick = normalizeHealthCondition({ ...pick, since: now });
     life.lastSickAt = now;
     life.ticksSinceSickCheck = 0;
     return life.sick;
@@ -454,6 +462,9 @@ export const SocialManager = {
     const resolved = this.getRoommateLife();
     const freshState = this.getState();
     const life = resolved || freshState.roommateLife || getDefaultRoommateLife();
+    if (life.sick) {
+      life.sick = normalizeHealthCondition(life.sick);
+    }
     const now = Date.now();
     const hasOwnRoom = HomeManager.hasRoommateRoom();
     const sleepBonus = hasOwnRoom ? 4 : 3;
@@ -472,9 +483,9 @@ export const SocialManager = {
         life.sleepRoom = hasOwnRoom ? 'roommate_room' : 'living_room';
       }
       life.energy = Math.min(100, (life.energy ?? 80) + sleepBonus);
-      if (life.energy >= 94 && life.sick) {
-        life.sick = null;
-        eventPayload = { type: 'recovered', person };
+      // Schlafen heilt NICHT automatisch – aber nach Arztbesuch zählt Bettruhe!
+      if (life.sick && life.sick.doctorVisited) {
+        advanceOrderProgress(life.sick, 'rest', 1);
       }
       if (life.energy >= 100 && (!life.sleepUntil || now >= life.sleepUntil) && Math.random() < 0.25) {
         life.activity = 'idle';
@@ -568,6 +579,10 @@ export const SocialManager = {
     life.activityStartedAt = Date.now();
     life.activityEndsAt = Date.now() + 6500;
 
+    if (life.sick && life.sick.doctorVisited && life.sick.category === 'fracture') {
+      advanceOrderProgress(life.sick, 'nourish', 1);
+    }
+
     const latest = this.getState();
     latest.roommateLife = life;
     this.saveState(latest);
@@ -596,12 +611,45 @@ export const SocialManager = {
     life.sleepUntil = 0;
     life.activityStartedAt = Date.now();
     life.activityEndsAt = Date.now() + 6000;
+    if (life.sick && life.sick.doctorVisited) {
+      advanceOrderProgress(life.sick, life.sick.category === 'fracture' ? 'nourish' : 'drink', 1);
+    }
 
     const latest = this.getState();
     latest.roommateLife = life;
     this.saveState(latest);
     window.dispatchEvent(new CustomEvent('runner:roommate-life-updated', { detail: { life } }));
     return { ok: true, person, usedStock, life };
+  },
+
+  giveRoommateMedicine() {
+    const person = this.getRoommate();
+    if (!person) return { ok: false, reason: 'no_roommate' };
+    const life = this.getRoommateLife() || getDefaultRoommateLife();
+    if (!life.sick) return { ok: false, reason: 'healthy', person };
+    const sick = normalizeHealthCondition(life.sick);
+    if (!sick.doctorVisited) return { ok: false, reason: 'needs_doctor', person, sick };
+    const medOrder = sick.orders.find((o) => o.id === 'med');
+    if (medOrder?.done) return { ok: false, reason: 'already_taken', person, sick };
+    const homeState = HomeManager.getState();
+    const meds = homeState.inventory.medicine || 0;
+    if (meds <= 0) return { ok: false, reason: 'no_medicine', person, sick };
+    homeState.inventory.medicine = meds - 1;
+    HomeManager.saveState(homeState);
+    advanceOrderProgress(sick, 'med', 1);
+    life.sick = sick;
+    life.energy = Math.min(100, (life.energy ?? 75) + 10);
+    const latest = this.getState();
+    latest.roommateLife = life;
+    this.saveState(latest);
+    window.dispatchEvent(new CustomEvent('runner:roommate-life-updated', { detail: { life } }));
+    return {
+      ok: true,
+      person,
+      sick,
+      remainingMed: homeState.inventory.medicine,
+      readyForCheckup: areDoctorOrdersDone(sick)
+    };
   },
 
   sendRoommateToWork() {
@@ -667,29 +715,73 @@ export const SocialManager = {
     const person = this.getRoommate();
     if (!person) return { ok: false, reason: 'no_roommate' };
     const life = this.getRoommateLife() || getDefaultRoommateLife();
-    const wasSick = Boolean(life.sick);
+    const sick = normalizeHealthCondition(life.sick);
     const homeState = HomeManager.getState();
-    const meds = homeState.inventory.medicine || 0;
-    let paidCoins = 0;
-    let usedMed = false;
 
-    if (useMedicine && meds > 0) {
-      homeState.inventory.medicine = meds - 1;
-      HomeManager.saveState(homeState);
-      usedMed = true;
-    } else if (feeCoins > 0) {
+    // Gesund -> Vorsorge-Check
+    if (!sick) {
+      let paidCoins = 0;
       const coins = ShopManager.getCoins();
-      if (coins >= feeCoins) {
-        ShopManager.setCoins(coins - feeCoins);
-        paidCoins = feeCoins;
-      } else if (coins > 0) {
-        paidCoins = coins;
-        ShopManager.setCoins(0);
+      if (feeCoins > 0 && coins > 0) {
+        paidCoins = Math.min(coins, feeCoins);
+        ShopManager.setCoins(coins - paidCoins);
       }
+      life.energy = Math.min(100, (life.energy ?? 75) + 12);
+      life.thirst = Math.min(100, (life.thirst ?? 70) + 10);
+      const latest = this.getState();
+      latest.roommateLife = life;
+      this.saveState(latest);
+      window.dispatchEvent(new CustomEvent('runner:coins-updated'));
+      window.dispatchEvent(new CustomEvent('runner:roommate-life-updated', { detail: { life } }));
+      return { ok: true, mode: 'checkup', person, wasSick: false, usedMed: false, paidCoins, life };
     }
 
+    // Erstbesuch -> Diagnose & Rezept
+    if (!sick.doctorVisited) {
+      const meds = homeState.inventory.medicine || 0;
+      let paidCoins = 0;
+      let usedMed = false;
+      if (sick.category !== 'fracture' && useMedicine && meds > 0) {
+        homeState.inventory.medicine = meds - 1;
+        HomeManager.saveState(homeState);
+        usedMed = true;
+      } else if (feeCoins > 0) {
+        const coins = ShopManager.getCoins();
+        if (coins >= feeCoins) {
+          ShopManager.setCoins(coins - feeCoins);
+          paidCoins = feeCoins;
+        } else if (coins > 0) {
+          paidCoins = coins;
+          ShopManager.setCoins(0);
+        }
+      }
+      sick.doctorVisited = true;
+      if (usedMed) advanceOrderProgress(sick, 'med', 1);
+      sick.doctorAdvice = `Dr. Claras Anweisung für ${person.name}: Zuhause Medizin nehmen, schlafen & viel trinken – danach zur Nachkontrolle!`;
+      life.sick = sick;
+      const latest = this.getState();
+      latest.roommateLife = life;
+      this.saveState(latest);
+      window.dispatchEvent(new CustomEvent('runner:coins-updated'));
+      window.dispatchEvent(new CustomEvent('runner:roommate-life-updated', { detail: { life } }));
+      return { ok: true, mode: 'prescribed', person, wasSick: true, sick, usedMed, paidCoins, life };
+    }
+
+    // Noch nicht alle Anweisungen erfüllt
+    if (!areDoctorOrdersDone(sick)) {
+      return {
+        ok: false,
+        reason: 'orders_incomplete',
+        person,
+        sick,
+        missingOrders: sick.orders.filter((o) => !o.done),
+        life
+      };
+    }
+
+    // Alle Anweisungen erfüllt -> Heilung!
     life.sick = null;
-    life.energy = Math.min(100, (life.energy ?? 75) + (wasSick ? 26 : 12));
+    life.energy = Math.min(100, (life.energy ?? 75) + 26);
     life.thirst = Math.min(100, (life.thirst ?? 70) + 14);
     if (life.activity === 'sleeping') {
       life.activity = 'idle';
@@ -702,7 +794,7 @@ export const SocialManager = {
     this.saveState(latest);
     window.dispatchEvent(new CustomEvent('runner:coins-updated'));
     window.dispatchEvent(new CustomEvent('runner:roommate-life-updated', { detail: { life } }));
-    return { ok: true, person, wasSick, usedMed, paidCoins, remaining: homeState.inventory.medicine, life };
+    return { ok: true, mode: 'healed', person, wasSick: true, usedMed: false, paidCoins: 0, remaining: homeState.inventory.medicine, life };
   },
 
   healRoommate() {
